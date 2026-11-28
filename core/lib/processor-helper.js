@@ -48,6 +48,8 @@ const MEDIA_TAG_NAMES = ["VIDEO", "AUDIO"];
 const SRCSET_ATTRIBUTE_NAME = "srcset";
 const IMAGE_ATTRIBUTE_NAMES = ["src", "href", "data", "poster", "background", "xlink:href", SRCSET_ATTRIBUTE_NAME];
 const IMAGE_ATTRIBUTE_SELECTOR = "[src], [href], [data], [poster], [background], [srcset], image, feImage";
+const SINGLE_BYTE_ENCODING = "windows-1252";
+const CONTENT_COMPARISON_CHUNK_SIZE = 1024 * 1024;
 
 let util;
 
@@ -779,8 +781,12 @@ function testSameContent(content, otherContent) {
 	if (content.length != otherContent.length) {
 		return false;
 	}
-	for (let index = 0; index < content.length; index++) {
-		if (content[index] != otherContent[index]) {
+	const decoder = new TextDecoder(SINGLE_BYTE_ENCODING);
+	for (let offset = 0; offset < content.length; offset += CONTENT_COMPARISON_CHUNK_SIZE) {
+		const length = Math.min(CONTENT_COMPARISON_CHUNK_SIZE, content.length - offset);
+		const chunk = decoder.decode(new Uint8Array(content.buffer, content.byteOffset + offset, length));
+		const otherChunk = decoder.decode(new Uint8Array(otherContent.buffer, otherContent.byteOffset + offset, length));
+		if (chunk != otherChunk) {
 			return false;
 		}
 	}

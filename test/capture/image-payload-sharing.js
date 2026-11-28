@@ -19,6 +19,7 @@ const CONTENT_TYPE = "image/png";
 const IMAGE_BYTES = new Uint8Array(256).fill(0x21);
 const SAME_IMAGE_BYTES = new Uint8Array(256).fill(0x21);
 const OTHER_IMAGE_BYTES = new Uint8Array(256).fill(0x22);
+const LARGE_IMAGE_SIZE = 1024 * 1024 + 3;
 
 let failed = false;
 
@@ -64,6 +65,28 @@ let failed = false;
 	const { resources, content } = await capture(img(IMAGE_A_URL), SAME_IMAGE_BYTES, head, {}, { saveOriginalURLs: true });
 	check("the -sf-url-original form shares the file too", resources.images.length, 1);
 	check("and keeps its original URL ahead of the kept name", content.includes("/* original URL: " + IMAGE_B_URL + " */url(images/0.png)"), true);
+}
+
+// The bytes are compared through a text decoder, one chunk of 1 MiB at a time, because a loop over
+// the bytes took 30 seconds on two 43 MB and 30 MB photos in a Firefox content script (the arrays
+// belong to the page there). Two things can go wrong with that: stopping after the first chunk, and
+// a decoder that gives the same character for two different bytes, as UTF-8 does for every byte
+// that is not valid on its own.
+{
+	const largeBytes = new Uint8Array(LARGE_IMAGE_SIZE).fill(0x21);
+	const sameLargeBytes = new Uint8Array(LARGE_IMAGE_SIZE).fill(0x21);
+	const otherLargeBytes = new Uint8Array(LARGE_IMAGE_SIZE).fill(0x21);
+	otherLargeBytes[LARGE_IMAGE_SIZE - 1] = 0x22;
+	const largeImage = { [IMAGE_A_URL]: { body: largeBytes, contentType: CONTENT_TYPE } };
+	const same = await capture(img(IMAGE_A_URL) + img(IMAGE_B_URL), sameLargeBytes, "", largeImage);
+	check("identical images larger than a comparison chunk are stored once", same.resources.images.length, 1);
+	const other = await capture(img(IMAGE_A_URL) + img(IMAGE_B_URL), otherLargeBytes, "", largeImage);
+	check("images differing by their last byte only are stored twice", other.resources.images.length, 2);
+}
+{
+	const image = { [IMAGE_A_URL]: { body: new Uint8Array(256).fill(0x81), contentType: CONTENT_TYPE } };
+	const { resources } = await capture(img(IMAGE_A_URL) + img(IMAGE_B_URL), new Uint8Array(256).fill(0x8D), "", image);
+	check("two bytes with no character of their own are still told apart", resources.images.length, 2);
 }
 
 if (failed) {
