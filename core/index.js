@@ -1078,30 +1078,31 @@ class Processor {
 				if (src) {
 					const linkElement = this.doc.createElement("a");
 					const imgElement = this.doc.createElement("img");
+					const containerElement = videoElement.closest("a") ? this.doc.createElement("object") : linkElement;
 					const linkOffset = (videoData && videoData.linkOffset) || { top: 0, left: 0 };
 					linkElement.href = src;
 					linkElement.target = "_blank";
-					linkElement.style.setProperty("z-index", 2147483647, "important");
-					linkElement.style.setProperty("position", "absolute", "important");
-					linkElement.style.setProperty("margin", (linkOffset.top + 8) + "px 0 0 " + (linkOffset.left + 8) + "px", "important");
+					containerElement.style.setProperty("z-index", 2147483647, "important");
+					containerElement.style.setProperty("position", "absolute", "important");
+					containerElement.style.setProperty("margin", (linkOffset.top + 8) + "px 0 0 " + (linkOffset.left + 8) + "px", "important");
 					if (videoData && videoData.blockLevel) {
-						linkElement.style.setProperty("display", "block", "important");
+						containerElement.style.setProperty("display", "block", "important");
 					}
-					linkElement.style.setProperty("width", ICON_SIZE, "important");
-					linkElement.style.setProperty("height", ICON_SIZE, "important");
-					linkElement.style.setProperty("min-width", ICON_SIZE, "important");
-					linkElement.style.setProperty("min-height", ICON_SIZE, "important");
-					linkElement.style.setProperty("max-width", ICON_SIZE, "important");
-					linkElement.style.setProperty("max-height", ICON_SIZE, "important");
+					if (containerElement != linkElement) {
+						linkElement.style.setProperty("display", "block", "important");
+						containerElement.appendChild(linkElement);
+					}
+					[containerElement, linkElement, imgElement].forEach(element => {
+						element.style.setProperty("width", ICON_SIZE, "important");
+						element.style.setProperty("height", ICON_SIZE, "important");
+						element.style.setProperty("min-width", ICON_SIZE, "important");
+						element.style.setProperty("min-height", ICON_SIZE, "important");
+						element.style.setProperty("max-width", ICON_SIZE, "important");
+						element.style.setProperty("max-height", ICON_SIZE, "important");
+					});
 					imgElement.src = this.registerGeneratedDataURI(LINK_ICON);
-					imgElement.style.setProperty("width", ICON_SIZE, "important");
-					imgElement.style.setProperty("height", ICON_SIZE, "important");
-					imgElement.style.setProperty("min-width", ICON_SIZE, "important");
-					imgElement.style.setProperty("min-height", ICON_SIZE, "important");
-					imgElement.style.setProperty("max-width", ICON_SIZE, "important");
-					imgElement.style.setProperty("max-height", ICON_SIZE, "important");
 					linkElement.appendChild(imgElement);
-					videoElement.insertAdjacentElement("beforebegin", linkElement);
+					videoElement.insertAdjacentElement("beforebegin", containerElement);
 				}
 			}
 		});
