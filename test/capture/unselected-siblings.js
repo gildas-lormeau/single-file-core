@@ -8,27 +8,58 @@ import "./dom.js";
 // height, 0 once overflow:hidden applies, so a LinkedIn job description saved as a selection rendered
 // as the page background (SingleFile#1932). A hidden sibling now keeps its box, emptied and reduced
 // to nothing, and only a line break is removed from the flow, since a hidden <br> still breaks.
+//
+// The 12 declarations that reduce a box to nothing were written on every hidden element, about 287
+// bytes each: 78 KB of the 236 KB of a selection of a Wikipedia infobox, with 271 elements before it
+// (measured 2026-11-29). They are now one class and one stylesheet. An inline style won against any
+// rule of the page, a class does not, so the rule is written twice: in a cascade layer, in the first
+// stylesheet of the page, where an !important declaration wins against every other layer and
+// against the rules outside layers, and once more with the weight of three ids for the browsers
+// without layers. Measured in Chrome and Firefox against a page setting the same properties with
+// !important in a layer and with four ids. Two cases keep the inline form: an element whose own
+// style attribute holds an !important declaration, the only thing that still wins against the
+// layer, and an element inside a shadow root, which the stylesheet of the page does not reach. The
+// stylesheet is inserted at the end of the capture, so that the pass removing the declarations that
+// lose in the cascade does not take the second copy for one of them.
+//
+// An unselected <svg> that is kept, because a stylesheet may use what it holds, was not hidden at
+// all and was displayed when it sat next to the selection. It takes the class too, and becomes a
+// block, since an inline box of no size still opens a line.
 import { capture, html, helper } from "./common.js";
 
 const SELECTED = helper.SELECTED_CONTENT_ATTRIBUTE_NAME;
 const PAGE_URL = "https://example.com/page.html";
 const PAGE = html(
-	"<header class=\"top\">top</header><br class=\"break\">" +
+	"<header class=\"top\">top</header><nav style=\"padding:4px!important\">menu</nav><svg id=\"kept\"><linearGradient id=\"paint\"/></svg><br class=\"break\">" +
 	"<main " + SELECTED + "><p " + SELECTED + ">selected text</p><aside>after the selection</aside></main>" +
-	"<footer>bottom</footer>");
+	"<footer>bottom</footer>",
+	// a stylesheet of the page, which the one defining the class has to come before
+	"<style>p{color:red}</style>");
 const RESOURCES = { [PAGE_URL]: { body: PAGE } };
 
 let failed = false;
 
 {
 	const content = await capture(RESOURCES, { url: PAGE_URL, content: PAGE, selected: true });
-	const header = styleOf(content, "header");
+	const stylesheets = Array.from(content.matchAll(/<style>([^<]*)<\/style>/g)).map(match => match[1]);
+	const [layerRule, rule] = (stylesheets[0] || "").split("}}");
 	check("the selected text is kept", content.includes("selected text"), true);
-	check("the sibling before the selection is kept in the flow", header.includes("visibility:hidden!important") || header.includes("visibility: hidden !important"), true);
-	check("with no box", /height:\s*0(px)?\s*!important/.test(header) && /width:\s*0(px)?\s*!important/.test(header), true);
-	check("and no space around it", /margin:\s*0(px)?\s*!important/.test(header) && /padding:\s*0(px)?\s*!important/.test(header), true);
-	check("rather than taken out of it", /display:\s*none/.test(header), false);
-	check("emptied", /<header[^>]*><\/header>/.test(content), true);
+	check("the sibling before the selection is kept in the flow, under a class", /<header class="top sf-unselected"><\/header>/.test(content), true);
+	check("with no style of its own", styleOf(content, "header"), "");
+	check("the class is defined in the first stylesheet of the page", content.indexOf("<style>") == content.indexOf("<style>@layer sf-unselected{"), true);
+	check("in a layer", layerRule.startsWith("@layer sf-unselected{.sf-unselected{visibility:hidden!important;"), true);
+	check("and outside it, with the weight of three ids", rule.startsWith(".sf-unselected:not(#_):not(#_):not(#_){visibility:hidden!important;"), true);
+	[layerRule, rule].forEach((ruleText, index) => {
+		check("copy " + (index + 1) + " leaves no box", /[{;]height:0!important/.test(ruleText) && /[{;]width:0!important/.test(ruleText), true);
+		check("copy " + (index + 1) + " leaves no space around it", /[{;]margin:0!important/.test(ruleText) && /[{;]padding:0!important/.test(ruleText), true);
+		check("copy " + (index + 1) + " does not take the element out of the flow", /display:none/.test(ruleText.split("}svg")[0]), false);
+		check("copy " + (index + 1) + " makes a hidden svg a block", /\}svg\.sf-unselected[^{]*\{display:block!important(\}|$)/.test(ruleText), true);
+	});
+	check("the stylesheet is written once", stylesheets.filter(text => text.includes("sf-unselected")).length, 1);
+	const nav = styleOf(content, "nav");
+	check("an element with an !important style of its own keeps the inline form", /visibility:\s*hidden\s*!important/.test(nav) && /padding:\s*0(px)?\s*!important/.test(nav), true);
+	check("and takes no class", /<nav[^>]*class=/.test(content), false);
+	check("an unselected svg that is kept is hidden as well", /<svg id="kept" class="sf-unselected">/.test(content), true);
 	check("a line break before the selection is taken out of the flow", /display:\s*none\s*!important/.test(styleOf(content, "br")), true);
 	check("the sibling after the selection is removed", content.includes("after the selection"), false);
 	check("the element after the selected container is removed", content.includes("<footer"), false);
@@ -37,7 +68,7 @@ let failed = false;
 {
 	const content = await capture(RESOURCES, { url: PAGE_URL, content: PAGE, selected: false });
 	check("control: nothing is hidden or removed without the option", content.includes(">top</header>") && content.includes("after the selection") && content.includes("bottom</footer>"), true);
-	check("control: no hidden style is written", content.includes("visibility"), false);
+	check("control: no hidden style is written", content.includes("visibility") || content.includes("sf-unselected"), false);
 }
 
 if (failed) {

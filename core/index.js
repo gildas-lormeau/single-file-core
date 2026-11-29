@@ -170,6 +170,7 @@ const STAGES = [{
 		{ action: "replaceStyleAttributes" },
 		{ action: "insertVariables" },
 		{ action: "removeEmptyMediaAutoplay" },
+		{ action: "insertHiddenNodeStyle" },
 		{ option: "compressHTML", action: "compressHTML" },
 		{ action: "cleanupPage" },
 		{ option: "embeddedScript", action: "insertEmbeddedScript" }
@@ -549,6 +550,10 @@ const HIDDEN_NODE_STYLE = [
 	["font-size", "0"],
 	["line-height", "0"]
 ];
+const HIDDEN_NODE_CLASS_NAME = "sf-unselected";
+const HIDDEN_NODE_SELECTOR_SUFFIX = ":not(#_):not(#_):not(#_)";
+const HIDDEN_SVG_NODE_STYLE = [["display", "block"]];
+const IMPORTANT_PRIORITY = "!important";
 const ORDER_DEPENDENT_RULE = /@(layer|import)\b/i;
 const MANIFEST_TOP_WINDOW_ID = "0";
 const WINDOW_ID_SEPARATOR = ".";
@@ -1098,12 +1103,14 @@ class Processor {
 		}
 
 		function hideNode(node) {
-			if (canHideNode(node)) {
-				const tagName = node.tagName.toUpperCase();
+			const tagName = node.tagName.toUpperCase();
+			if (tagName == "SVG") {
+				setHiddenNodeStyle(node, HIDDEN_NODE_STYLE.concat(HIDDEN_SVG_NODE_STYLE));
+			} else if (canHideNode(node)) {
 				if (tagName == "BR" || tagName == "WBR") {
 					node.style.setProperty("display", "none", "important");
 				} else {
-					HIDDEN_NODE_STYLE.forEach(([propertyName, value]) => node.style.setProperty(propertyName, value, "important"));
+					setHiddenNodeStyle(node);
 				}
 				node.removeAttribute("src");
 				node.removeAttribute("srcset");
@@ -1115,6 +1122,14 @@ class Processor {
 						childNode.remove();
 					}
 				});
+			}
+		}
+
+		function setHiddenNodeStyle(node, style = HIDDEN_NODE_STYLE) {
+			if (node.closest("template") || (node.getAttribute("style") || "").includes(IMPORTANT_PRIORITY)) {
+				style.forEach(([propertyName, value]) => node.style.setProperty(propertyName, value, "important"));
+			} else {
+				node.classList.add(HIDDEN_NODE_CLASS_NAME);
 			}
 		}
 
@@ -1185,6 +1200,21 @@ class Processor {
 				}
 			}
 		});
+	}
+
+	insertHiddenNodeStyle() {
+		const selector = "." + HIDDEN_NODE_CLASS_NAME;
+		if (this.doc.head && this.doc.querySelector(selector)) {
+			const getDeclarations = style => style.map(([propertyName, value]) => propertyName + ":" + value + IMPORTANT_PRIORITY).join(";");
+			const getRules = suffix => selector + suffix + "{" + getDeclarations(HIDDEN_NODE_STYLE) + "}svg" + selector + suffix + "{" + getDeclarations(HIDDEN_SVG_NODE_STYLE) + "}";
+			const stylesheetContent = "@layer " + HIDDEN_NODE_CLASS_NAME + "{" + getRules("") + "}" + getRules(HIDDEN_NODE_SELECTOR_SUFFIX);
+			const firstStyleElement = this.doc.head.querySelector("style");
+			if (!firstStyleElement || firstStyleElement.textContent != stylesheetContent || firstStyleElement != this.doc.head.firstElementChild) {
+				const styleElement = this.doc.createElement("style");
+				styleElement.textContent = stylesheetContent;
+				this.doc.head.insertBefore(styleElement, this.doc.head.firstChild);
+			}
+		}
 	}
 
 	removeEmptyMediaAutoplay() {

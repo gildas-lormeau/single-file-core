@@ -22,11 +22,11 @@ let failed = false;
 	const content = await capture(RESOURCES, { url: PAGE_URL, content: PAGE, selectedElementsSelector: "main article" });
 	check("the matching element is kept with its descendants", content.includes("<h1>title</h1>") && content.includes("body text"), true);
 	check("its ancestors are kept", content.includes("<main") && content.includes("<article"), true);
-	check("the sibling before it is hidden", /<nav[^>]*visibility:\s*hidden/.test(content), true);
+	check("the sibling before it is hidden", /<nav[^>]*class="sf-unselected"/.test(content), true);
 	check("and emptied", content.includes("menu"), false);
 	check("the sibling after it is removed", content.includes("related"), false);
 	check("the elements after the kept branch are removed", content.includes("second article") || content.includes("bottom"), false);
-	check("the elements before the kept branch are hidden", /<header[^>]*visibility:\s*hidden/.test(content), true);
+	check("the elements before the kept branch are hidden", /<header[^>]*class="sf-unselected"/.test(content), true);
 	check("the marks are removed", content.includes(SELECTED), false);
 }
 {
@@ -49,7 +49,7 @@ let failed = false;
 }
 {
 	const content = await capture(RESOURCES, { url: PAGE_URL, content: PAGE });
-	check("control: nothing changes without the option", content.includes("top</header>") && content.includes("related") && content.includes("bottom</footer>") && !content.includes("visibility"), true);
+	check("control: nothing changes without the option", content.includes("top</header>") && content.includes("related") && content.includes("bottom</footer>") && !content.includes("visibility") && !content.includes("sf-unselected"), true);
 }
 
 if (failed) {
