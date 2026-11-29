@@ -124,6 +124,7 @@ const STAGES = [{
 		{ option: "removeFrames", action: "removeFrames" },
 		{ action: "removeDiscardedResources" },
 		{ option: "removeHiddenElements", action: "removeHiddenElements" },
+		{ option: "removeHiddenElements", action: "removeUnusedSymbols" },
 		{ action: "saveScrollPosition" },
 		{ action: "resolveHrefs" },
 		{ option: "removeLinkQueryStrings", action: "removeLinkQueryStrings" },
@@ -1425,6 +1426,58 @@ class Processor {
 			});
 		}
 		removedElements.forEach(element => element.remove());
+	}
+
+	removeUnusedSymbols() {
+		if (this.options.blockScripts) {
+			const unusedSymbols = new Map();
+			this.doc.querySelectorAll("symbol").forEach(symbolElement => {
+				if (symbolElement.namespaceURI == SVG_NAMESPACE_URI && !symbolElement.querySelector("[id]")) {
+					const id = symbolElement.getAttribute("id") || "";
+					unusedSymbols.set(id, (unusedSymbols.get(id) || []).concat(symbolElement));
+				}
+			});
+			if (unusedSymbols.size) {
+				const references = [];
+				this.doc.querySelectorAll("*").forEach(element => {
+					[element.getAttribute("href"), element.getAttribute("xlink:href")].forEach(href => {
+						if (href && href.includes("#")) {
+							const fragment = href.substring(href.indexOf("#") + 1);
+							references.push({ element, fragment });
+							try {
+								references.push({ element, fragment: decodeURIComponent(fragment) });
+								// eslint-disable-next-line no-unused-vars
+							} catch (error) {
+								// ignored
+							}
+						}
+					});
+				});
+				let symbolFound;
+				do {
+					symbolFound = false;
+					references.forEach(({ element, fragment }) => {
+						if (fragment && unusedSymbols.has(fragment) && !testUnusedSymbolDescendant(element)) {
+							unusedSymbols.delete(fragment);
+							symbolFound = true;
+						}
+					});
+				} while (symbolFound);
+				unusedSymbols.forEach(symbolElements => symbolElements.forEach(symbolElement => symbolElement.remove()));
+			}
+
+			function testUnusedSymbolDescendant(element) {
+				let symbolElement = element.parentElement && element.parentElement.closest("symbol");
+				while (symbolElement) {
+					const symbolElements = unusedSymbols.get(symbolElement.getAttribute("id") || "");
+					if (symbolElements && symbolElements.includes(symbolElement)) {
+						return true;
+					}
+					symbolElement = symbolElement.parentElement && symbolElement.parentElement.closest("symbol");
+				}
+				return false;
+			}
+		}
 	}
 
 	resolveHrefs() {
