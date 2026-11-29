@@ -531,6 +531,10 @@ const SVG_NAMESPACE_URI = "http://www.w3.org/2000/svg";
 const UTF8_CHARSET = "utf-8";
 const TAINTED_CANVAS_WARNING_MESSAGE = "SingleFile: canvas elements tainted by a cross-origin resource, dropped from the page:";
 const EMPTY_RESOURCE = "data:,";
+const SVG_KEPT_CONTENT_SELECTOR = "style, link, filter[id], clipPath[id], mask[id], linearGradient[id], radialGradient[id], pattern[id], marker[id]";
+const SVG_REFERENCE_ATTRIBUTE_NAMES = ["href", "xlink:href"];
+const ID_LIST_ATTRIBUTE_NAMES = ["aria-labelledby", "aria-describedby"];
+const REGEXP_URL_FRAGMENT = /url\(\s*["']?#([^"')\s]+)/g;
 const HIDDEN_NODE_STYLE = [
 	["visibility", "hidden"],
 	["width", "0"],
@@ -955,6 +959,7 @@ class Processor {
 
 	removeUnselectedElements() {
 		this.doc.documentElement.removeAttribute(util.SELECTED_CONTENT_ATTRIBUTE_NAME);
+		removeUnreferencedSVGElements(this.doc);
 		removeUnmarkedElements(this.doc.body);
 		this.doc.body.removeAttribute(util.SELECTED_CONTENT_ATTRIBUTE_NAME);
 
@@ -985,6 +990,79 @@ class Processor {
 					}
 				}
 			});
+		}
+
+		function removeUnreferencedSVGElements(doc) {
+			const unusedElements = new Set();
+			const unusedElementIds = new Map();
+			doc.body.querySelectorAll("svg").forEach(svgElement => {
+				if (svgElement.namespaceURI == SVG_NAMESPACE_URI && !isMarked(svgElement) && !svgElement.closest("template") &&
+					!svgElement.querySelector("[" + util.SELECTED_CONTENT_ATTRIBUTE_NAME + "]") && !svgElement.querySelector(SVG_KEPT_CONTENT_SELECTOR)) {
+					unusedElements.add(svgElement);
+					[svgElement, ...svgElement.querySelectorAll("[id]")].forEach(element => {
+						const id = element.getAttribute("id");
+						if (id) {
+							unusedElementIds.set(id, (unusedElementIds.get(id) || []).concat(svgElement));
+						}
+					});
+				}
+			});
+			if (unusedElements.size) {
+				const references = [];
+				if (unusedElementIds.size) {
+					doc.querySelectorAll("*").forEach(element => getReferencedIds(element).forEach(id => {
+						if (unusedElementIds.has(id)) {
+							references.push({ element, id });
+						}
+					}));
+				}
+				let elementFound;
+				do {
+					elementFound = false;
+					references.forEach(({ element, id }) => {
+						if (testReferenceUsed(element)) {
+							unusedElementIds.get(id).forEach(svgElement => elementFound = unusedElements.delete(svgElement) || elementFound);
+						}
+					});
+				} while (elementFound);
+				unusedElements.forEach(svgElement => svgElement.remove());
+			}
+
+			function testReferenceUsed(element) {
+				let used = isMarked(element);
+				if (!used) {
+					let svgElement = element.closest("svg");
+					used = Boolean(svgElement);
+					while (svgElement && used) {
+						used = !unusedElements.has(svgElement);
+						svgElement = svgElement.parentElement && svgElement.parentElement.closest("svg");
+					}
+				}
+				return used;
+			}
+		}
+
+		function getReferencedIds(element) {
+			const ids = [];
+			Array.from(element.attributes).forEach(({ name, value }) => {
+				if (SVG_REFERENCE_ATTRIBUTE_NAMES.includes(name)) {
+					if (value.includes("#")) {
+						const fragment = value.substring(value.indexOf("#") + 1);
+						ids.push(fragment);
+						try {
+							ids.push(decodeURIComponent(fragment));
+							// eslint-disable-next-line no-unused-vars
+						} catch (error) {
+							// ignored
+						}
+					}
+				} else if (ID_LIST_ATTRIBUTE_NAMES.includes(name)) {
+					ids.push(...value.split(/\s+/));
+				} else if (value.includes("url(")) {
+					ids.push(...Array.from(value.matchAll(REGEXP_URL_FRAGMENT)).map(match => match[1]));
+				}
+			});
+			return ids;
 		}
 
 		function isMarked(element) {

@@ -395,7 +395,7 @@ function preProcessDoc(doc, win, options) {
 		} catch (error) {
 			// ignored
 		}
-		elementsInfo = getElementsInfo(win, doc, doc.documentElement, options);
+		elementsInfo = getElementsInfo(win, doc, doc.documentElement, options, undefined, undefined, undefined, getSelectedContent(doc, options));
 		if (options.removeUnusedFonts && doc.defaultView) {
 			getRootElementUsedFonts(win, doc.documentElement, elementsInfo);
 		}
@@ -811,7 +811,7 @@ function fixInvalidNesting(document, NESTING_TRACK_ID_ATTRIBUTE_NAME, preventCle
 	}
 }
 
-function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map(), usedFontsCharacters: new Map(), canvases: [], images: [], posters: [], videos: [], shadowRoots: [], markedElements: [] }, adoptedStyleSheetsCache = new Map(), ascendantHidden) {
+function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map(), usedFontsCharacters: new Map(), canvases: [], images: [], posters: [], videos: [], shadowRoots: [], markedElements: [] }, adoptedStyleSheetsCache = new Map(), ascendantHidden, selectedContent) {
 	if (element.childNodes) {
 		const elements = Array.from(element.childNodes).filter(node => (node instanceof win.HTMLElement) || (node instanceof win.SVGElement) || (node instanceof globalThis.HTMLElement) || (node instanceof globalThis.SVGElement));
 		elements.forEach(element => {
@@ -841,7 +841,7 @@ function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map
 							data.markedElements.push(element);
 						}
 					}
-					if ((options.removeUnusedFonts || options.removeUnusedGlyphs) && doc.defaultView && !headChild) {
+					if ((options.removeUnusedFonts || options.removeUnusedGlyphs) && doc.defaultView && !headChild && testSelectedContent(element, selectedContent)) {
 						const elementCharacters = getElementCharacters(win, element, computedStyle);
 						getUsedFont(computedStyle, data.usedFonts, data.usedFontsCharacters, elementCharacters);
 						const beforeStyle = getComputedStyle(win, element, ":before");
@@ -917,7 +917,7 @@ function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map
 					// ignored
 				}
 			}
-			getElementsInfo(win, doc, element, options, data, adoptedStyleSheetsCache, elementHidden);
+			getElementsInfo(win, doc, element, options, data, adoptedStyleSheetsCache, elementHidden, selectedContent);
 			if (!options.autoSaveExternalSave && options.removeHiddenElements && ascendantHidden) {
 				if (elementKept || element.getAttribute(KEPT_CONTENT_ATTRIBUTE_NAME) == "") {
 					if (element.parentElement) {
@@ -1202,6 +1202,41 @@ function getFullWidthCharacters(characters) {
 		}
 	}
 	return result;
+}
+
+function getSelectedContent(doc, options) {
+	if (doc.body) {
+		if (options.selected && doc.body.hasAttribute(SELECTED_CONTENT_ATTRIBUTE_NAME)) {
+			return {};
+		} else if (options.selectedElementsSelector) {
+			let selectedElements = [];
+			try {
+				selectedElements = Array.from(doc.body.querySelectorAll(options.selectedElementsSelector));
+				// eslint-disable-next-line no-unused-vars
+			} catch (error) {
+				// ignored
+			}
+			if (selectedElements.length) {
+				const elements = new Set();
+				selectedElements.forEach(selectedElement => {
+					elements.add(selectedElement);
+					selectedElement.querySelectorAll("*").forEach(element => elements.add(element));
+					let parentElement = selectedElement.parentElement;
+					while (parentElement) {
+						elements.add(parentElement);
+						parentElement = parentElement.parentElement;
+					}
+				});
+				return { elements };
+			}
+		}
+	}
+}
+
+function testSelectedContent(element, selectedContent) {
+	return !selectedContent ||
+		(selectedContent.elements ? selectedContent.elements.has(element) : element.hasAttribute(SELECTED_CONTENT_ATTRIBUTE_NAME)) ||
+		Boolean(element.closest("svg") && element.closest("text, foreignObject"));
 }
 
 // getElementsInfo iterates the children of the element it is given, so the root is never visited.
