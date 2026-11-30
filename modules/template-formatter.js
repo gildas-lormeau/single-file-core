@@ -16997,6 +16997,8 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		"filename-extension": { getter: () => getFilenameExtension(options) },
 		"save-action": { getter: () => options.selected ? "selection" : "page" },
 		"singlefile-url": { getter: () => SINGLE_FILE_URL, dontReplaceSlash: dontReplaceSlashIfUndefined },
+		"singlefile-name": { getter: () => options.applicationName },
+		"singlefile-version": { getter: () => options.applicationVersion },
 		"options-json": { getter: () => JSON.stringify(getFilteredOptions(options)) },
 		"options-text": { getter: () => optionsToText(getFilteredOptions(options)) }
 	};
