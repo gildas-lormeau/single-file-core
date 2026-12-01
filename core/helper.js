@@ -996,6 +996,9 @@ function getResourcesInfo(win, doc, element, options, data, elementHidden, compu
 		if (!elementHidden && element.parentElement && element.parentElement.tagName.toUpperCase() == "PICTURE") {
 			imageData.sourceSize = getSourceSize(win, element.parentElement, imageData.currentSrc);
 		}
+		if (!elementHidden && element.complete && element.currentSrc && !element.naturalWidth && !element.naturalHeight) {
+			imageData.broken = true;
+		}
 		data.images.push(imageData);
 		element.setAttribute(IMAGE_ATTRIBUTE_NAME, data.images.length - 1);
 		data.markedElements.push(element);

@@ -532,6 +532,7 @@ const SVG_NAMESPACE_URI = "http://www.w3.org/2000/svg";
 const UTF8_CHARSET = "utf-8";
 const TAINTED_CANVAS_WARNING_MESSAGE = "SingleFile: canvas elements tainted by a cross-origin resource, dropped from the page:";
 const EMPTY_RESOURCE = "data:,";
+const BROKEN_IMAGE_ATTRIBUTE_NAME = "data-sf-broken";
 const SVG_KEPT_CONTENT_SELECTOR = "style, link, filter[id], clipPath[id], mask[id], linearGradient[id], radialGradient[id], pattern[id], marker[id]";
 const SVG_REFERENCE_ATTRIBUTE_NAMES = ["href", "xlink:href"];
 const ID_LIST_ATTRIBUTE_NAMES = ["aria-labelledby", "aria-describedby"];
@@ -727,8 +728,14 @@ class Processor {
 			}
 		}
 		const styleElement = this.doc.createElement("style");
-		if (this.doc.querySelector("img[src=\"data:,\"],source[src=\"data:,\"]")) {
-			styleElement.textContent = "img[src=\"data:,\"],source[src=\"data:,\"]{display:none!important}";
+		this.doc.querySelectorAll("img[" + BROKEN_IMAGE_ATTRIBUTE_NAME + "]").forEach(imgElement => {
+			if (imgElement.getAttribute("src") != EMPTY_RESOURCE) {
+				imgElement.removeAttribute(BROKEN_IMAGE_ATTRIBUTE_NAME);
+			}
+		});
+		const emptyImageSelector = "img[src=\"data:,\"]:not([" + BROKEN_IMAGE_ATTRIBUTE_NAME + "]),source[src=\"data:,\"]";
+		if (this.doc.querySelector(emptyImageSelector)) {
+			styleElement.textContent = emptyImageSelector + "{display:none!important}";
 			this.doc.head.appendChild(styleElement);
 		}
 		let size;
@@ -828,6 +835,9 @@ class Processor {
 				if (attributeValue) {
 					const imageData = this.options.images[Number(attributeValue)];
 					if (imageData) {
+						if (imageData.broken) {
+							imgElement.setAttribute(BROKEN_IMAGE_ATTRIBUTE_NAME, "");
+						}
 						if (this.options.removeHiddenElements && (
 							(imageData.size && !imageData.size.pxWidth && !imageData.size.pxHeight) ||
 							imgElement.getAttribute(util.HIDDEN_CONTENT_ATTRIBUTE_NAME) == "")
