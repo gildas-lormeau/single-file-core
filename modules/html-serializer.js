@@ -22,6 +22,7 @@
  */
 
 const VOID_TAG_NAMES = ["AREA", "BASE", "BASEFONT", "BGSOUND", "BR", "COL", "COMMAND", "EMBED", "FRAME", "HR", "IMG", "INPUT", "KEYGEN", "LINK", "META", "PARAM", "SOURCE", "TRACK", "WBR"];
+const HTML_PARSER_NAMESPACE_URIS = ["http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
 
 const Node_ELEMENT_NODE = 1;
 const Node_TEXT_NODE = 3;
@@ -196,5 +197,6 @@ function startsWithSpaceChar(textContent) {
 }
 
 function getTagName(element) {
-	return element.tagName && element.tagName.toUpperCase();
+	const tagName = element.prefix && element.localName && HTML_PARSER_NAMESPACE_URIS.includes(element.namespaceURI) ? element.localName : element.tagName;
+	return tagName && tagName.toUpperCase();
 }
