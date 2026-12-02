@@ -364,7 +364,7 @@ function getInstance(utilOptions) {
 			}
 		}
 		if (options.asBinary) {
-			if ((response.status >= 400 && options.expectedType != EXPECTED_TYPE_IMAGE) || (EXPECTED_TYPES_MEDIA.includes(options.expectedType) && CONTENT_TYPES_HTML.includes(contentType))) {
+			if (!buffer.byteLength || (response.status >= 400 && options.expectedType != EXPECTED_TYPE_IMAGE) || (EXPECTED_TYPES_MEDIA.includes(options.expectedType) && CONTENT_TYPES_HTML.includes(contentType))) {
 				setManifestOutcome(entry, MANIFEST_OUTCOME_REJECTED);
 				return getFetchResponse(resourceURL, options);
 			}
@@ -477,9 +477,6 @@ async function getFailedFetchResponse(resourceURL, options) {
 }
 
 async function getFetchResponse(resourceURL, options, data, charset, contentType) {
-	if (data && options.asBinary && !data.byteLength) {
-		data = null;
-	}
 	if (data) {
 		if (options.asBinary) {
 			if (options.inline) {

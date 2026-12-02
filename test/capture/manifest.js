@@ -15,6 +15,7 @@ const PAGE_URL = "https://example.com/page.html";
 const STYLESHEET_URL = "https://example.com/style.css";
 const IMAGE_URL = "https://cdn.example.net/picture.png";
 const MISSING_URL = "https://example.com/missing.png";
+const EMPTY_URL = "https://example.com/empty.png";
 const MISSING_SCRIPT_URL = "https://example.com/missing.js";
 const FRAME_URL = "https://example.com/frame.html";
 const FRAME_SCRIPT_URL = "https://example.com/frame.js";
@@ -24,7 +25,7 @@ const FRAME_SCRIPT = "console.log(1)";
 const DATE_HEADER = "Tue, 06 Oct 2026 13:55:03 GMT";
 const PAGE = html(
 	"<link rel=\"stylesheet\" href=\"" + STYLESHEET_URL + "\">" +
-	"<img src=\"" + IMAGE_URL + "\"><img src=\"" + IMAGE_URL + "\"><img src=\"" + MISSING_URL + "\">" +
+	"<img src=\"" + IMAGE_URL + "\"><img src=\"" + IMAGE_URL + "\"><img src=\"" + MISSING_URL + "\"><img src=\"" + EMPTY_URL + "\">" +
 	"<script src=\"" + MISSING_SCRIPT_URL + "\"></script>" +
 	"<iframe src=\"" + FRAME_URL + "\" " + WIN_ID_ATTRIBUTE_NAME + "=\"0.1\"></iframe>");
 const FRAME_PAGE = html("<script src=\"" + FRAME_SCRIPT_URL + "\"></script>");
@@ -32,6 +33,8 @@ const RESOURCES = {
 	[PAGE_URL]: { body: PAGE },
 	[STYLESHEET_URL]: { body: STYLESHEET, contentType: "text/css", headers: { date: DATE_HEADER, etag: "\"abc\"" } },
 	[IMAGE_URL]: { body: IMAGE, contentType: "image/png" },
+	[MISSING_URL]: { body: IMAGE, contentType: "image/png", status: 404 },
+	[EMPTY_URL]: { body: "", contentType: "image/png", status: 404 },
 	[FRAME_SCRIPT_URL]: { body: FRAME_SCRIPT, contentType: "text/javascript" }
 };
 
@@ -73,7 +76,11 @@ let failed = false;
 	check("referenced twice, fetched once", [image.references, resources.filter(entry => entry.url == IMAGE_URL).length], [2, 1]);
 	// an image is embedded whatever its status, so the page shows what the server showed; the record
 	// keeps the status, which is how a reader learns that the picture is an error body
-	check("a 404 image: embedded, status kept", [missing.outcome, missing.status, missing.size], ["embedded", 404, 0]);
+	check("a 404 image: embedded, status kept", [missing.outcome, missing.status, missing.size], ["embedded", 404, IMAGE.length]);
+	// an answer without body is no image: the page gets an empty resource for it, and the record
+	// must not say that something was embedded
+	const empty = resources.find(entry => entry.url == EMPTY_URL);
+	check("an image answered without body: rejected, status kept", [empty.outcome, empty.status, empty.size], ["rejected", 404, 0]);
 	const missingScript = resources.find(entry => entry.url == MISSING_SCRIPT_URL);
 	check("a 404 script: rejected, status kept", [missingScript.outcome, missingScript.status], ["rejected", 404]);
 	const frameScript = manifest.frames[1].resources.find(entry => entry.url == FRAME_SCRIPT_URL);
