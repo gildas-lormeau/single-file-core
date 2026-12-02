@@ -477,6 +477,9 @@ async function getFailedFetchResponse(resourceURL, options) {
 }
 
 async function getFetchResponse(resourceURL, options, data, charset, contentType) {
+	if (data && options.asBinary && !data.byteLength) {
+		data = null;
+	}
 	if (data) {
 		if (options.asBinary) {
 			if (options.inline) {
