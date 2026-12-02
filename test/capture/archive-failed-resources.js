@@ -4,6 +4,11 @@
 // situation was already left as `data:,` with nothing registered, and that is also what the inline
 // helper writes for every failed resource. The three paths now do the same: `data:,` in the page,
 // no entry in the archive.
+//
+// A srcset candidate is the exception to "`data:,` in the page": it is dropped. Written as
+// `data:, 2x` it is not one candidate, since a srcset URL ends at whitespace and loses its trailing
+// comma, and browsers select the `data:` they read there over the saved src of the image (see
+// srcset-failed-candidates.js).
 import { captureArchive, html } from "./common.js";
 
 const PAGE_URL = "https://example.com/page.html";
@@ -47,7 +52,7 @@ let failed = false;
 {
 	const { resources, content } = await captureSrcset(FAILED);
 	check("a failed srcset candidate is not registered", resources.images.length, 0);
-	check("its candidate is emptied", content.includes("srcset=\"data:, 2x\""), true);
+	check("its candidate is dropped, and the srcset with it", content.includes("srcset="), false);
 }
 {
 	const { resources, content } = await captureSrcset({ body: PNG_BYTES, contentType: "image/png" });

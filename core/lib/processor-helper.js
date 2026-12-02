@@ -549,11 +549,12 @@ function getProcessorHelperClass(utilInstance) {
 
 		async processImageSrcset(resourceURL, srcsetValue, resources, batchRequest, resourceElement) {
 			const { content, indexResource, extension, contentType } = await batchRequest.addURL(resourceURL, { asBinary: true, expectedType: "image", referrerPolicy: getReferrerPolicy(resourceElement) });
-			const name = this.testEmptyResource(content) ? util.EMPTY_RESOURCE : "images/" + indexResource + extension;
-			if (!this.testEmptyResource(content)) {
-				resources.images.set(indexResource, { name, content, extension, contentType, url: resourceURL });
-			}
 			resourceElement.removeAttribute(CROSS_ORIGIN_ATTRIBUTE_NAME);
+			if (this.testEmptyResource(content)) {
+				return "";
+			}
+			const name = "images/" + indexResource + extension;
+			resources.images.set(indexResource, { name, content, extension, contentType, url: resourceURL });
 			return serializeSrcset([Object.assign({}, srcsetValue, { url: name })]);
 		}
 

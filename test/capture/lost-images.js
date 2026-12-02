@@ -43,9 +43,10 @@ let failed = false;
 	check("control: a fetched image is embedded", getAttribute(page, "saved", "src").startsWith("data:image/png;base64,"), true);
 }
 
-// With the alternative images kept, the image may be left with a srcset whose candidates are all
-// empty and no src at all. The hiding rule, which names `src`, never matched it and it stayed as a
-// broken image. The candidates would be preferred to the placeholder, so they go.
+// An image may have a srcset and no src. The candidates that cannot be fetched are dropped (see
+// srcset-failed-candidates.js), and when none is left the image is given an empty src, which is what
+// makes it a lost image like the others. It used to keep `srcset="data:, 2x"`, which the hiding
+// rule, naming `src`, never matched: it stayed as a broken image.
 {
 	const images = [{ currentSrc: "https://example.com/lost.png", naturalSize: NATURAL_SIZE }];
 	const page = await capturePage("<img id=\"lost\" srcset=\"lost.png 2x\" sizes=\"100px\" " + IMAGE_ATTRIBUTE_NAME + "=\"0\">", images, { removeAlternativeImages: false });
