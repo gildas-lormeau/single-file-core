@@ -1266,18 +1266,42 @@ function getPseudoElementCharacters(computedStyle, element) {
 	if (!content || content == "none" || content == "normal") {
 		return { characters: "" };
 	}
+	const visualContent = getVisualContent(content);
 	let characters = "";
 	REGEXP_QUOTED_STRING.lastIndex = 0;
-	let match = REGEXP_QUOTED_STRING.exec(content);
+	let match = REGEXP_QUOTED_STRING.exec(visualContent);
 	while (match) {
 		characters += match[1] === undefined ? match[2] : match[1];
-		match = REGEXP_QUOTED_STRING.exec(content);
+		match = REGEXP_QUOTED_STRING.exec(visualContent);
 	}
-	const remainder = content
+	const remainder = visualContent
 		.replace(REGEXP_QUOTED_STRING, "")
 		.replace(REGEXP_GENERATED_CONTENT_IMAGE, "")
 		.trim();
 	return transformCharacters({ characters, unknown: Boolean(remainder) || REGEXP_BACKSLASH.test(characters) }, computedStyle, element);
+}
+
+function getVisualContent(content) {
+	let depth = 0, quote;
+	for (let index = 0; index < content.length; index++) {
+		const character = content.charAt(index);
+		if (character == "\\") {
+			index++;
+		} else if (quote) {
+			if (character == quote) {
+				quote = null;
+			}
+		} else if (character == "\"" || character == "'") {
+			quote = character;
+		} else if (character == "(") {
+			depth++;
+		} else if (character == ")") {
+			depth--;
+		} else if (character == "/" && !depth) {
+			return content.substring(0, index);
+		}
+	}
+	return content;
 }
 
 function serializeUsedFontsCharacters(usedFontsCharacters) {
