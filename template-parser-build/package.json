@@ -1,0 +1,12 @@
+{
+	"name": "single-file-core-template-parser-build",
+	"private": true,
+	"type": "module",
+	"description": "Rebuilds ../modules/template-parser.js from ../modules/template-grammar.txt",
+	"scripts": {
+		"build": "node build.js"
+	},
+	"devDependencies": {
+		"pegjs": "0.10.0"
+	}
+}

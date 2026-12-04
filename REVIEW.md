@@ -38,6 +38,9 @@ checks a workflow already enforces, the others rely on the reviewer.
 
 - **A file under `vendor/` changes.** It is build output: the change is made in the sources and the
   file is regenerated with `npm run build`. CI ("Vendor").
+- **`modules/template-parser.js` changes.** It is generated from `modules/template-grammar.txt`: the
+  change is made in the grammar and the file is rebuilt with `npm run build` in
+  `template-parser-build`.
 - **`package.json` changes the version.** A version bump is its own commit ("bump up version"), made
   at release time and not before.
 

@@ -17190,20 +17190,14 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		};
 		functions["page-element-attribute"].dontReplaceSlash = Boolean(dontReplaceSlash);
 	}
-	template = replaceAll(template, "\\%", "\\\\%");
-	template = replaceAll(template, "\\{", "\\\\{");
-	template = replaceAll(template, "\\|", "\\\\|");
-	template = replaceAll(template, "\\>", "\\\\>");
-	let result = (await parse(template, {
+	return await parse(template, {
 		async callFunction(name, [argument, optionalArguments], lengthData) {
 			const fn = functions[name];
 			if (fn) {
-				argument = argument.replace(/\\\\(.)/g, "$1");
 				if (!optionalArguments) {
 					optionalArguments = [];
 				}
 				optionalArguments = optionalArguments
-					.map(argument => argument.replace(/\\\\(.)/g, "$1"))
 					.filter(argument => argument != undefined && argument != null)
 					.map(argument => argument == "" ? undefined : argument);
 				if ((argument != undefined && argument != null && argument != "") || optionalArguments.length > 0) {
@@ -17230,12 +17224,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 				return "";
 			}
 		}
-	}));
-	result = replaceAll(result, "\\\\%", "%");
-	result = replaceAll(result, "\\\\{", "{");
-	result = replaceAll(result, "\\\\|", "|");
-	result = replaceAll(result, "\\\\>", ">");
-	return result;
+	});
 
 	function addDateVariables(date, prefix = "") {
 		variables[prefix + "datetime-iso"] = { getter: () => date.toISOString() };
