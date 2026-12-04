@@ -17316,10 +17316,6 @@ function getLastSegment(url, replacementCharacter) {
 		lastSegment = lastSegmentMatch && lastSegmentMatch[0];
 	}
 	if (!lastSegment) {
-		lastSegmentMatch = lastSegment.match(/(.*)\.[^.]+$/);
-		lastSegment = lastSegmentMatch && lastSegmentMatch[0];
-	}
-	if (!lastSegment) {
 		lastSegment = url.hostname.replace(/\/+/g, replacementCharacter).replace(/\/$/, "");
 	}
 	lastSegmentMatch = lastSegment.match(/(.*)\.[^.]+$/);
