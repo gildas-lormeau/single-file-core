@@ -45,6 +45,9 @@ check("the last segment without its extension", await format(TEMPLATE, "https://
 check("a segment starting with a dot is kept", await format("page-" + TEMPLATE, "https://example.com/docs/.config"), "page-.config");
 check("an encoded segment is decoded", await format(TEMPLATE, "https://example.com/caf%C3%A9.html"), "café");
 check("a trailing slash", await format(TEMPLATE, "https://example.com/docs/"), "docs");
+// a pathname ending with a slash names a folder: what follows its last dot is not an extension
+check("a dotted folder keeps its name", await format(TEMPLATE, "https://example.com/zip.js/"), "zip.js");
+check("a dotted file under a dotted folder", await format(TEMPLATE, "https://example.com/v1.2/index.html"), "index");
 check("a trailing slash and a query", await format(TEMPLATE, "https://example.com/docs/?q=1"), "docs");
 check("a trailing slash and a fragment", await format(TEMPLATE, "https://example.com/docs/#top"), "docs");
 check("an address ending with two slashes", await format(TEMPLATE, "https://example.com/docs//"), "docs");
@@ -56,6 +59,7 @@ check("the host when the pathname is two slashes", await format(TEMPLATE, "https
 check("segments of a pathname", await format(SEGMENTS_TEMPLATE, "https://example.com/a/b/page.html"), "()(a)(b)(page)");
 check("segments of a pathname ending with a slash", await format(SEGMENTS_TEMPLATE, "https://example.com/docs/"), "()(docs)()()");
 check("segments of an empty pathname", await format(SEGMENTS_TEMPLATE, "https://example.com/"), "()()()()");
+check("segments of dotted folders", await format(SEGMENTS_TEMPLATE, "https://example.com/zip.js/v1.2/"), "()(zip.js)(v1.2)()");
 check("segments are decoded", await format(SEGMENTS_TEMPLATE, "https://example.com/a%20b/caf%C3%A9.html"), "()(a b)(café)()");
 
 if (failed) {
