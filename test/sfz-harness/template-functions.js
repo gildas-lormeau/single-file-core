@@ -6,6 +6,10 @@
 // (%page-element-text, %page-element-attribute, %url-search-*) left the slashes of their value in
 // a file name, where they make folders the page chooses; {page-title} always replaced them. In an
 // infobar the slashes are kept.
+// The functions counting or cutting a value work on characters, as the "ch" length limit does:
+// they used to count UTF-16 units, so %substring could return half an emoji. A value contains an
+// empty text, which %if-contains denied, and the replacement of %replace is a plain text in which
+// "$" has no special meaning.
 
 globalThis.window = globalThis;
 globalThis.document = {};
@@ -64,6 +68,30 @@ check("the text of an element in an infobar", await format("%page-element-text<h
 check("the value of a search parameter in an infobar", await format("%url-search-value<0>", { dontReplaceSlash: true }), "x/y");
 // a slash the template itself writes is a folder separator and stays one
 check("a slash written by the template", await format("%replace<a-b|-|/>"), "a/b");
+
+check("a substring does not cut a character", await format("%substring<a😀bc|1|2>"), "😀");
+check("a substring after an emoji", await format("%substring<a😀bc|2>"), "bc");
+check("a substring of plain characters", await format("%substring<abcdef|1|3>"), "bc");
+check("a substring with swapped bounds", await format("%substring<abcdef|4|2>"), "cd");
+check("a substring with a bound out of range", await format("%substring<abcdef|-2|100>"), "abcdef");
+check("the length counts characters", await format("%length<a😀b>"), "3");
+check("the position counts characters", await format("%index-of<😀abc|b>"), "2");
+check("the start position counts characters", await format("%index-of<😀a😀a|a|2>"), "3");
+check("the last position counts characters", await format("%last-index-of<😀a😀a|a>"), "3");
+check("the last position from a start position", await format("%last-index-of<😀a😀a|a|2>"), "1");
+check("the padding counts characters", await format("%pad-left<😀|3|0>"), "00😀");
+check("the padding does not cut a character", await format("%pad-right<a|4|😀x>"), "a😀x😀");
+check("the padding of plain characters", await format("%pad-left<ab|5|xy>"), "xyxab");
+check("a value long enough is not padded", await format("%pad-left<1234|3|0>"), "1234");
+check("a first character outside the basic plane", await format("%capitalize<𐐨x>"), "𐐀x");
+
+check("a value contains an empty text", await format("%if-contains<abc||yes|no>"), "yes");
+check("a value does not lack an empty text", await format("%if-not-contains<abc||yes|no>"), "no");
+check("a contained text", await format("%if-contains<abc|b|yes|no>"), "yes");
+check("a text that is not contained", await format("%if-not-contains<abc|x|yes|no>"), "yes");
+
+check("a dollar sign in a replacement", await format("%replace<a$b|$|$$>"), "a$$b");
+check("a replacement pattern is a plain text", await format("%replace<a-b|-|$&>"), "a$&b");
 
 if (failed) {
 	Deno.exit(1);
