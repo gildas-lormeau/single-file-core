@@ -31,6 +31,9 @@ check("the password", await format("{url-password}", URL_ENCODED), "pw@d");
 check("a malformed hash is left as it is", await format("{url-hash}", "https://example.com/#100%ZZ"), "100%ZZ");
 check("a malformed search string is left as it is", await format("{url-search}", "https://example.com/?rate=100%ZZ"), "rate=100%ZZ");
 
+// a caller that passes no referrer used to get the text "undefined"
+check("an absent referrer is empty", await format("[{url-referrer}{url-referrer-flat}]", "https://example.com/"), "[]");
+
 if (failed) {
 	Deno.exit(1);
 }

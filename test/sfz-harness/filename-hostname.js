@@ -1,7 +1,11 @@
-// The variables splitting the host name ({url-hostname-suffix}, {url-hostname-domain},
-// {url-hostname-root}, {url-hostname-subdomains}) on hosts without a public suffix. The root used to
-// end with the text "undefined" ("localhost.undefined"), and an IP address used to be split as a
-// name: "10" as the domain of 192.168.1.10 and "192.168.1" as its sub-domains.
+// The variables about the host name: {url-host}, {url-hostname} and those splitting it
+// ({url-hostname-suffix}, {url-hostname-domain}, {url-hostname-root}, {url-hostname-subdomains}).
+// On a host without a public suffix the root used to end with the text "undefined"
+// ("localhost.undefined"), and an IP address used to be split as a name: "10" as the domain of
+// 192.168.1.10 and "192.168.1" as its sub-domains. The wildcard rules ("*.ck") and the exceptions
+// ("!www.ck") of the public suffix list never matched. An international host name was given in
+// its Punycode form ("xn--mller-kva.de"), which also kept the suffixes the list writes in Unicode
+// ("公司.cn") from matching.
 
 globalThis.window = globalThis;
 globalThis.document = {};
@@ -29,6 +33,24 @@ check("a host without a known suffix", await format("http://nas.home.arpa.invali
 check("an IPv4 address", await format("http://192.168.1.10/admin/"), "suffix= domain=192.168.1.10 root=192.168.1.10 subdomains=");
 check("an IPv6 address", await format("http://[::1]:8080/"), "suffix= domain=[::1] root=[::1] subdomains=");
 check("a page without a host", await format("file:///tmp/page.html"), "suffix= domain= root= subdomains=");
+
+check("a wildcard rule", await format("https://www.shop.co.ck/"), "suffix=co.ck domain=shop root=shop.co.ck subdomains=");
+check("an exception to a wildcard rule", await format("https://www.ck/"), "suffix=ck domain=www root=www.ck subdomains=");
+check("an exception to a wildcard rule, with sub-domains", await format("https://a.b.city.kawasaki.jp/"), "suffix=kawasaki.jp domain=city root=city.kawasaki.jp subdomains=a.b");
+check("the longest rule wins", await format("https://foo.blogspot.co.uk/"), "suffix=blogspot.co.uk domain=foo root=foo.blogspot.co.uk subdomains=");
+check("an international host name", await format("https://www.xn--bcher-kva.xn--mller-kva.de/"), "suffix=de domain=müller root=müller.de subdomains=bücher");
+check("an international suffix", await format("https://xn--e1afmkfd.xn--p1ai/"), "suffix=рф domain=пример root=пример.рф subdomains=");
+check("a suffix written in Unicode in the list", await format("https://shop.xn--55qx5d.cn/"), "suffix=公司.cn domain=shop root=shop.公司.cn subdomains=");
+
+const HOST_TEMPLATE = "{url-hostname} {url-host}";
+check("the host name and the host", await evalTemplate(HOST_TEMPLATE, { url: "https://xn--mller-kva.de:8443/", title: "Title", info: {}, filenameReplacementCharacter: "_" }), "müller.de müller.de:8443");
+check("the host without a port", await evalTemplate(HOST_TEMPLATE, { url: "https://example.com/", title: "Title", info: {}, filenameReplacementCharacter: "_" }), "example.com example.com");
+check("the host as the last segment", await evalTemplate("{url-last-segment}", { url: "https://xn--mller-kva.de/", title: "Title", info: {}, filenameReplacementCharacter: "_" }), "müller.de");
+// every decoded name must be the one the browser encodes back to the same host
+for (const hostname of ["xn--mller-kva.de", "xn--r8jz45g.jp", "xn--ncd-with-ascii-dkb7gufqe.com", "xn--wgv71a119e.xn--zckzah.jp", "xn--e28h.ws", "xn--3e0b707e.kr", "xn--mgbcmm.com"]) {
+	const decodedHostname = await evalTemplate("{url-hostname}", { url: "https://" + hostname + "/", title: "Title", info: {}, filenameReplacementCharacter: "_" });
+	check("round trip of " + decodedHostname, decodedHostname != hostname && new URL("https://" + decodedHostname).hostname, hostname);
+}
 
 if (failed) {
 	Deno.exit(1);
