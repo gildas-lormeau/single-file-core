@@ -17035,13 +17035,13 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			const foundValue = values.find(value => value);
 			return foundValue ? defaultValue : foundValue;
 		},
-		"if-equals": (value, otherValue, trueValue, falseValue) => value == otherValue ? trueValue : falseValue,
-		"if-not-equals": (value, otherValue, trueValue, falseValue) => value != otherValue ? trueValue : falseValue,
+		"if-equals": (value, otherValue = "", trueValue, falseValue) => value == otherValue ? trueValue : falseValue,
+		"if-not-equals": (value, otherValue = "", trueValue, falseValue) => value != otherValue ? trueValue : falseValue,
 		"if-contains": (value, otherValue, trueValue, falseValue) => otherValue && value.includes(otherValue) ? trueValue : falseValue,
 		"if-not-contains": (value, otherValue, trueValue, falseValue) => otherValue && !value.includes(otherValue) ? trueValue : falseValue,
 		"switch": (value, ...cases) => {
 			const defaultValue = cases.length % 2 ? cases.pop() : undefined;
-			const index = cases.findIndex((caseValue, caseIndex) => caseIndex % 2 == 0 && caseValue == value);
+			const index = cases.findIndex((caseValue, caseIndex) => caseIndex % 2 == 0 && (caseValue || "") == value);
 			return index == -1 ? defaultValue : cases[index + 1];
 		},
 		"substring": (value, start, end) => value.substring(start, end),
@@ -17049,7 +17049,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		"uppercase": value => value.toUpperCase(),
 		"capitalize": value => value.charAt(0).toUpperCase() + value.slice(1),
 		"titlecase": value => value.replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, (match, separator, letter) => separator + letter.toUpperCase()),
-		"replace": (value, searchValue, replaceValue) => searchValue && replaceValue ? replaceAll(value, searchValue, replaceValue) : value,
+		"replace": (value, searchValue, replaceValue = "") => searchValue ? replaceAll(value, searchValue, replaceValue) : value,
 		"trim": value => value.trim(),
 		"trim-left": value => value.trimLeft(),
 		"trim-right": value => value.trimRight(),
@@ -17160,6 +17160,11 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			}
 		}
 	};
+	functions["length"].emptyArgumentValue = "0";
+	functions["url-search-name"].dontReplaceSlash = Boolean(dontReplaceSlash);
+	functions["url-search-value"].dontReplaceSlash = Boolean(dontReplaceSlash);
+	functions["url-search-named-value"].dontReplaceSlash = Boolean(dontReplaceSlash);
+	functions["url-search"].dontReplaceSlash = Boolean(dontReplaceSlash);
 	functions["date-locale"].dontReplaceSlash = true;
 	functions["time-locale"].dontReplaceSlash = true;
 	functions["datetime-locale"].dontReplaceSlash = true;
@@ -17169,10 +17174,12 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			const element = doc.querySelector(selector);
 			return element && element.textContent;
 		};
+		functions["page-element-text"].dontReplaceSlash = Boolean(dontReplaceSlash);
 		functions["page-element-attribute"] = (selector, attribute) => {
 			const element = doc.querySelector(selector);
 			return element && element.getAttribute(attribute);
 		};
+		functions["page-element-attribute"].dontReplaceSlash = Boolean(dontReplaceSlash);
 	}
 	template = replaceAll(template, "\\%", "\\\\%");
 	template = replaceAll(template, "\\{", "\\\\{");
@@ -17199,7 +17206,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 						return "";
 					}
 				} else {
-					return "";
+					return fn.emptyArgumentValue || "";
 				}
 			} else {
 				return "";
@@ -17263,7 +17270,8 @@ function testWordCharacter(character) {
 
 async function getValue(valueGetter, dontReplaceSlash, replacementCharacter, lengthData) {
 	const { maxLength, maxCharLength } = extractMaxLength(lengthData);
-	let value = (await valueGetter()) || "";
+	let value = await valueGetter();
+	value = value === undefined || value === null ? "" : String(value);
 	if (!dontReplaceSlash) {
 		value = value.replace(/\/+/g, replacementCharacter);
 	}
