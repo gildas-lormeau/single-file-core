@@ -1,7 +1,10 @@
-// {url-last-segment} falls back to the host when the pathname has no last segment. A URL whose
-// address ends with two slashes ("https://example.com/docs//") matches neither the pathname nor the
-// address pattern, and a third fallback then called .match() on the null it had just tested, so
-// formatFilename threw a TypeError, which getPageData() does not catch.
+// {url-last-segment} is the last segment of the pathname that is not empty, without its extension,
+// and the host name when the pathname has none. It used to throw a TypeError on an address ending
+// with two slashes ("https://example.com/docs//"), which getPageData() does not catch, to give the
+// query or the fragment when the pathname ended with a slash ("?q=1" for "/docs/?q=1"), and to
+// mangle the host ("www.example" for "www.example.com", "localhost:3000" with the port).
+// %url-segment shares the rule for its last segment: it used to repeat it when the pathname ended
+// with a slash, to give the host on an empty pathname and to leave the last segment encoded.
 
 globalThis.window = globalThis;
 globalThis.document = {};
@@ -37,11 +40,23 @@ async function format(filenameTemplate, url) {
 }
 
 const TEMPLATE = "{url-last-segment}.{filename-extension}";
+const SEGMENTS_TEMPLATE = "(%url-segment<0>)(%url-segment<1>)(%url-segment<2>)(%url-segment<3>).{filename-extension}";
 check("the last segment without its extension", await format(TEMPLATE, "https://example.com/docs/page.html"), "page");
+check("a segment starting with a dot is kept", await format("page-" + TEMPLATE, "https://example.com/docs/.config"), "page-.config");
+check("an encoded segment is decoded", await format(TEMPLATE, "https://example.com/caf%C3%A9.html"), "café");
 check("a trailing slash", await format(TEMPLATE, "https://example.com/docs/"), "docs");
-check("the host for an empty pathname", await format(TEMPLATE, "https://example.com/"), "example");
-check("the host when the address ends with two slashes", await format(TEMPLATE, "https://example.com/docs//"), "example");
-check("the host when the pathname is two slashes", await format(TEMPLATE, "https://example.com//"), "example");
+check("a trailing slash and a query", await format(TEMPLATE, "https://example.com/docs/?q=1"), "docs");
+check("a trailing slash and a fragment", await format(TEMPLATE, "https://example.com/docs/#top"), "docs");
+check("an address ending with two slashes", await format(TEMPLATE, "https://example.com/docs//"), "docs");
+check("the host for an empty pathname", await format(TEMPLATE, "https://www.example.com/"), "www.example.com");
+check("the host for an empty pathname and a query", await format(TEMPLATE, "https://example.com/?q=1"), "example.com");
+check("the host without its port", await format(TEMPLATE, "http://localhost:3000/"), "localhost");
+check("the host when the pathname is two slashes", await format(TEMPLATE, "https://example.com//"), "example.com");
+
+check("segments of a pathname", await format(SEGMENTS_TEMPLATE, "https://example.com/a/b/page.html"), "()(a)(b)(page)");
+check("segments of a pathname ending with a slash", await format(SEGMENTS_TEMPLATE, "https://example.com/docs/"), "()(docs)()()");
+check("segments of an empty pathname", await format(SEGMENTS_TEMPLATE, "https://example.com/"), "()()()()");
+check("segments are decoded", await format(SEGMENTS_TEMPLATE, "https://example.com/a%20b/caf%C3%A9.html"), "()(a b)(café)()");
 
 if (failed) {
 	Deno.exit(1);

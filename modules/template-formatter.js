@@ -34,6 +34,7 @@ const navigator = globalThis.navigator;
 
 const SINGLE_FILE_URL = "https://www.getsinglefile.com";
 const REGEXP_ESCAPE = /([{}()^$&.*?/+|[\\\\]|\]|-)/g;
+const REGEXP_IP_ADDRESS = /^(\d+\.){3}\d+$|^\[.*\]$/;
 const REGEXP_ENTITY = /&(#\d+|#[xX][\da-fA-F]+|[a-zA-Z][a-zA-Z\d]*);/g;
 const NAMED_ENTITIES = {
 	amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ",
@@ -16936,12 +16937,13 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 	const params = Array.from(new URLSearchParams(url.search));
 	const bookmarkFolder = (options.bookmarkFolders && options.bookmarkFolders.join("/")) || "";
 	const dontReplaceSlashIfUndefined = dontReplaceSlash === undefined ? true : dontReplaceSlash;
-	const urlSuffix = PUBLIC_SUFFIX_LIST.find(urlTopLevelDomainName => url.hostname.endsWith("." + urlTopLevelDomainName) && urlTopLevelDomainName);
+	const isIPAddress = REGEXP_IP_ADDRESS.test(url.hostname);
+	const urlSuffix = isIPAddress ? undefined : PUBLIC_SUFFIX_LIST.find(urlTopLevelDomainName => url.hostname.endsWith("." + urlTopLevelDomainName) && urlTopLevelDomainName);
 	const urlDomainName = urlSuffix ? url.hostname.substring(0, url.hostname.length - urlSuffix.length - 1) : url.hostname;
-	const indexLastDotCharacter = urlDomainName.lastIndexOf(".");
+	const indexLastDotCharacter = isIPAddress ? -1 : urlDomainName.lastIndexOf(".");
 	let urlSubDomains = urlDomainName.substring(0, indexLastDotCharacter == -1 ? 0 : indexLastDotCharacter);
 	const urlDomain = urlDomainName.substring(urlSubDomains.length ? urlSubDomains.length + 1 : 0);
-	const urlRoot = urlDomain + "." + urlSuffix;
+	const urlRoot = urlSuffix ? urlDomain + "." + urlSuffix : url.hostname;
 	if (urlSubDomains.startsWith("www.")) {
 		urlSubDomains = urlSubDomains.substring(4);
 	} else if (urlSubDomains == "www") {
@@ -16978,7 +16980,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		"url-original": { getter: () => options.originalUrl },
 		"tab-id": { getter: () => String(options.tabId) },
 		"tab-index": { getter: () => String(options.tabIndex) },
-		"url-last-segment": { getter: () => decode(getLastSegment(url, options.filenameReplacementCharacter)) },
+		"url-last-segment": { getter: () => decode(getLastSegment(url)) },
 		"url-filename": {
 			getter: () => {
 				const pathname = url.pathname;
@@ -17060,8 +17062,10 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		},
 		"url-segment": (index = 0) => {
 			const segments = decode(url.pathname).split("/");
-			segments.pop();
-			segments.push(getLastSegment(url, options.filenameReplacementCharacter));
+			while (segments.length > 1 && !segments[segments.length - 1]) {
+				segments.pop();
+			}
+			segments.push(removeExtension(segments.pop()));
 			return segments[index];
 		},
 		"url-hostname-subdomain": (index = 0) => {
@@ -17308,22 +17312,14 @@ function decodeEntities(value) {
 	});
 }
 
-function getLastSegment(url, replacementCharacter) {
-	let lastSegmentMatch = url.pathname.match(/\/([^/]+)$/),
-		lastSegment = lastSegmentMatch && lastSegmentMatch[0];
-	if (!lastSegment) {
-		lastSegmentMatch = url.href.match(/([^/]+)\/?$/);
-		lastSegment = lastSegmentMatch && lastSegmentMatch[0];
-	}
-	if (!lastSegment) {
-		lastSegment = url.hostname.replace(/\/+/g, replacementCharacter).replace(/\/$/, "");
-	}
-	lastSegmentMatch = lastSegment.match(/(.*)\.[^.]+$/);
-	if (lastSegmentMatch && lastSegmentMatch[1]) {
-		lastSegment = lastSegmentMatch[1];
-	}
-	lastSegment = lastSegment.replace(/\/$/, "").replace(/^\//, "");
-	return lastSegment;
+function getLastSegment(url) {
+	const lastSegment = url.pathname.split("/").filter(segment => segment).pop();
+	return lastSegment ? removeExtension(lastSegment) : url.hostname;
+}
+
+function removeExtension(segment) {
+	const segmentMatch = segment.match(/(.*)\.[^.]+$/);
+	return segmentMatch && segmentMatch[1] ? segmentMatch[1] : segment;
 }
 
 function truncateCharacters(content, maxLength) {
