@@ -45,6 +45,20 @@ check("url-pathname keeps its ampersands", await format("{url-pathname}.{filenam
 check("url-search keeps its ampersands", await format("{url-search}.{filename-extension}"), "q=x&amp;y");
 check("an empty value stays empty", await format("%if-empty<{page-heading}|fallback>.{filename-extension}", { heading: "" }), "fallback");
 
+// In a browser the decoding goes through a DOMParser, which Deno does not have. The test that
+// decides whether a value holds a character reference used a regular expression with the "g" flag,
+// which remembers where its last match ended: after one decoded value, the next one was tested from
+// the middle and left as it was. The stand-in parser below takes the browser path and decodes "&amp;".
+globalThis.DOMParser = class DOMParser {
+	parseFromString(html) {
+		return { querySelector: () => ({ textContent: html.replace(/<\/?textarea>/g, "").replace(/&amp;/g, "&") }) };
+	}
+};
+for (let attempt = 1; attempt <= 3; attempt++) {
+	check("every value is decoded with a DOM parser, evaluation " + attempt, await format("{page-heading} - {page-publisher} - {page-author}.{filename-extension}", { heading: "R&amp;D news", publisher: "P&amp;G", author: "Tom &amp; Jerry" }), "R&D news - P&G - Tom & Jerry");
+}
+delete globalThis.DOMParser;
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);

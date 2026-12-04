@@ -42,6 +42,8 @@ const PUNYCODE_SKEW = 38;
 const PUNYCODE_DAMP = 700;
 const PUNYCODE_INITIAL_BIAS = 72;
 const PUNYCODE_INITIAL_CODE_POINT = 128;
+const REGEXP_CREDENTIAL_OPTION_NAME = /(password|token|secret|key)$/i;
+const CREDENTIAL_OPTION_NAMES = ["httpHeaders", "browserCookies"];
 const REGEXP_IP_ADDRESS = /^(\d+\.){3}\d+$|^\[.*\]$/;
 const REGEXP_ENTITY = /&(#\d+|#[xX][\da-fA-F]+|[a-zA-Z][a-zA-Z\d]*);/g;
 const NAMED_ENTITIES = {
@@ -16987,8 +16989,8 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		"url-search": { getter: () => decode(url.search.substring(1)) },
 		"url-username": { getter: () => decodeComponent(url.username) },
 		"url-original": { getter: () => options.originalUrl },
-		"tab-id": { getter: () => String(options.tabId) },
-		"tab-index": { getter: () => String(options.tabIndex) },
+		"tab-id": { getter: () => options.tabId },
+		"tab-index": { getter: () => options.tabIndex },
 		"url-last-segment": { getter: () => decode(getLastSegment(url, urlHostname)) },
 		"url-filename": {
 			getter: () => {
@@ -17427,7 +17429,7 @@ function decodeComponent(value) {
 }
 
 function decodeEntities(value) {
-	if (!value || !REGEXP_ENTITY.test(value)) {
+	if (!value || value.search(REGEXP_ENTITY) == -1) {
 		return value;
 	}
 	if (globalThis.DOMParser) {
@@ -17539,6 +17541,9 @@ function getFilteredOptions(options) {
 	delete filteredOptions.saveUrl;
 	delete filteredOptions.title;
 	delete filteredOptions.info;
+	Object.keys(filteredOptions)
+		.filter(name => REGEXP_CREDENTIAL_OPTION_NAME.test(name) || CREDENTIAL_OPTION_NAMES.includes(name))
+		.forEach(name => delete filteredOptions[name]);
 	return filteredOptions;
 }
 
