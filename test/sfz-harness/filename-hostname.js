@@ -40,7 +40,8 @@ check("a page without a host", await format("file:///tmp/page.html"), "suffix= d
 check("a wildcard rule", await format("https://www.shop.co.ck/"), "suffix=co.ck domain=shop root=shop.co.ck subdomains=");
 check("an exception to a wildcard rule", await format("https://www.ck/"), "suffix=ck domain=www root=www.ck subdomains=");
 check("an exception to a wildcard rule, with sub-domains", await format("https://a.b.city.kawasaki.jp/"), "suffix=kawasaki.jp domain=city root=city.kawasaki.jp subdomains=a.b");
-check("the longest rule wins", await format("https://foo.blogspot.co.uk/"), "suffix=blogspot.co.uk domain=foo root=foo.blogspot.co.uk subdomains=");
+// a rule of the ICANN section: the rules of the private section come and go (blogspot.co.uk was removed)
+check("the longest rule wins", await format("https://foo.pvt.k12.ma.us/"), "suffix=pvt.k12.ma.us domain=foo root=foo.pvt.k12.ma.us subdomains=");
 check("an international host name", await format("https://www.xn--bcher-kva.xn--mller-kva.de/"), "suffix=de domain=müller root=müller.de subdomains=bücher");
 check("an international suffix", await format("https://xn--e1afmkfd.xn--p1ai/"), "suffix=рф domain=пример root=пример.рф subdomains=");
 check("a suffix written in Unicode in the list", await format("https://shop.xn--55qx5d.cn/"), "suffix=公司.cn domain=shop root=shop.公司.cn subdomains=");

@@ -41,6 +41,8 @@ checks a workflow already enforces, the others rely on the reviewer.
 - **`modules/template-parser.js` changes.** It is generated from `modules/template-grammar.txt`: the
   change is made in the grammar and the file is rebuilt with `npm run build` in
   `template-parser-build`.
+- **`modules/public-suffixes.js` changes.** The list is a copy of the public suffix list: it is
+  updated with `npm run build` in `public-suffixes-build`, not edited by hand.
 - **`package.json` changes the version.** A version bump is its own commit ("bump up version"), made
   at release time and not before.
 

@@ -1,0 +1,9 @@
+{
+	"name": "single-file-core-public-suffixes-build",
+	"private": true,
+	"type": "module",
+	"description": "Updates ../modules/public-suffixes.js from the public suffix list",
+	"scripts": {
+		"build": "node build.js"
+	}
+}
