@@ -22,7 +22,7 @@ try {
 const seconds = (performance.now() - startTime) / 1000;
 console.log(`${found.length} trigger(s) in ${seedCount} attempts (content ${contentLength} bytes, ${seconds.toFixed(1)}s)`);
 if (found.length) {
-	const path = new URL("trigger-seeds.json", import.meta.url).pathname;
+	const path = new URL("trigger-seeds.json", import.meta.url);
 	let existing = { contentLength, seeds: [] };
 	try {
 		existing = JSON.parse(Deno.readTextFileSync(path));

@@ -86,7 +86,8 @@ async function runSuite(suite) {
 	const command = new Deno.Command(Deno.execPath(), {
 		// --allow-env is for happy-dom, which pulls ws, whose buffer-util.js reads process.env at
 		// module scope. Nothing in a suite needs it; widen no further than this.
-		args: ["run", "--allow-read", "--allow-env", new URL(suite, import.meta.url).pathname],
+		// The suite is given as a file URL: the pathname of a URL is not a path on Windows ("/C:/...").
+		args: ["run", "--allow-read", "--allow-env", new URL(suite, import.meta.url).href],
 		stdout: "piped",
 		stderr: "piped"
 	});
