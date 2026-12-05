@@ -40,7 +40,8 @@ import { Window } from "npm:happy-dom@21.0.4";
 import { inflateRaw, ZipReader, BlobReader, TextWriter } from "../../vendor/zip/zip.js";
 import { makePageData, makeOptions, runProcess, sameBytes } from "./common.js";
 
-const COMPRESSION_SOURCE = await Deno.readTextFile(new URL("../../processors/compression/compression.js", import.meta.url));
+// A Windows checkout can hold the sources with CR LF line ends, and helperOf() below looks for LF.
+const COMPRESSION_SOURCE = (await Deno.readTextFile(new URL("../../processors/compression/compression.js", import.meta.url))).replaceAll("\r\n", "\n");
 
 const window = new Window();
 const DECODER = new TextDecoder("windows-1252");
