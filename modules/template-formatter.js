@@ -16948,7 +16948,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 	const bookmarkFolder = (options.bookmarkFolders && options.bookmarkFolders.join("/")) || "";
 	const dontReplaceSlashIfUndefined = dontReplaceSlash === undefined ? true : dontReplaceSlash;
 	const isIPAddress = REGEXP_IP_ADDRESS.test(url.hostname);
-	const urlHostname = isIPAddress ? url.hostname : decodeHostname(url.hostname);
+	const urlHostname = isIPAddress ? url.hostname : decodeHostname(url.hostname.replace(/\.$/, ""));
 	const urlSuffix = isIPAddress ? undefined : getPublicSuffix(urlHostname);
 	const urlDomainName = urlSuffix ? urlHostname.substring(0, urlHostname.length - urlSuffix.length - 1) : urlHostname;
 	const indexLastDotCharacter = isIPAddress ? -1 : urlDomainName.lastIndexOf(".");
