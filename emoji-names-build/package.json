@@ -1,0 +1,9 @@
+{
+	"name": "single-file-core-emoji-names-build",
+	"private": true,
+	"type": "module",
+	"description": "Rebuilds ../modules/emoji-names.js from the emoji list of Unicode",
+	"scripts": {
+		"build": "node build.js"
+	}
+}

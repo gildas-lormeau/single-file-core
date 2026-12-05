@@ -65,7 +65,10 @@ const NAMED_ENTITIES = {
 	Ugrave: "Ù", Uacute: "Ú", Ucirc: "Û", Uuml: "Ü", Yacute: "Ý"
 };
 
-const EMOJIS = Object.keys(EMOJI_NAMES);
+const EMOJI_MODIFIERS = "(?:\\ufe0f|[\\u{1f3fb}-\\u{1f3ff}])";
+const REGEXP_EMOJI_MODIFIERS = new RegExp(EMOJI_MODIFIERS, "gu");
+
+let regExpEmojis;
 
 export { formatFilename, evalTemplate };
 
@@ -73,8 +76,8 @@ async function formatFilename(content, doc, options) {
 	let filename = (await evalTemplate(options.filenameTemplate, options, content, doc)) || "";
 	filename = filename.trim();
 	if (options.replaceEmojisInFilename) {
-		EMOJIS.forEach(emoji => (filename = filename.replace(new RegExp("\\s*" + emoji.replace(REGEXP_ESCAPE, "\\$1") + "\\s*", "gu"), (match, offset, string) =>
-			(testWordCharacter(string[offset - 1]) ? " " : "") + "_" + EMOJI_NAMES[emoji] + "_" + (testWordCharacter(string[offset + match.length]) ? " " : ""))));
+		filename = filename.replace(getEmojisRegExp(), (match, emoji, offset, string) =>
+			(testWordCharacter(string[offset - 1]) ? " " : "") + "_" + (EMOJI_NAMES[emoji.replace(REGEXP_EMOJI_MODIFIERS, "")] || EMOJI_NAMES[emoji]) + "_" + (testWordCharacter(string[offset + match.length]) ? " " : ""));
 	}
 	const { filenameReplacementCharacter, filenameReplacedCharacters, filenameReplacementCharacters } = options;
 	filename = getValidFilename(filename, filenameReplacedCharacters, filenameReplacementCharacter, filenameReplacementCharacters);
@@ -434,6 +437,15 @@ function replaceAll(string, search, replacement) {
 		const searchRegExp = new RegExp(search.replace(REGEXP_ESCAPE, "\\$1"), "g");
 		return string.replace(searchRegExp, replacement);
 	}
+}
+
+function getEmojisRegExp() {
+	if (!regExpEmojis) {
+		const emojis = Object.keys(EMOJI_NAMES).sort((emoji, otherEmoji) => otherEmoji.length - emoji.length);
+		const patterns = emojis.map(emoji => Array.from(emoji).map(character => "\\u{" + character.codePointAt(0).toString(16) + "}" + EMOJI_MODIFIERS + "*").join(""));
+		regExpEmojis = new RegExp("\\s*(" + patterns.join("|") + ")\\s*", "gu");
+	}
+	return regExpEmojis;
 }
 
 function testWordCharacter(character) {
