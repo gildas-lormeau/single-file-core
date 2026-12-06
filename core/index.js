@@ -673,7 +673,7 @@ class Processor {
 				try {
 					const [, , url, saveDate] = info;
 					infobarURL = url.split("url: ")[1].trim();
-					infobarSaveDate = saveDate.split("saved date: ")[1];
+					infobarSaveDate = saveDate.trimStart().startsWith("saved date: ") ? saveDate.split("saved date: ")[1] : infobarSaveDate;
 					firstComment.remove();
 					// eslint-disable-next-line no-unused-vars
 				} catch (error) {
