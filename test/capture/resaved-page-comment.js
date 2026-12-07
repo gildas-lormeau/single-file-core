@@ -48,6 +48,15 @@ let failed = false;
 	check("no date appears", data.saveDate, undefined);
 }
 
+// the line of the date ends with a space when a message follows it, and the space was read as
+// part of the date: every new save added one to the line
+{
+	const options = { infobarTemplate: "message" };
+	const firstContent = await save(PAGE, options);
+	const thirdContent = await save(await save(firstContent, options), options);
+	check("the line of the date is the same after three saves", readDateLine(parse(thirdContent)), readDateLine(parse(firstContent)));
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);

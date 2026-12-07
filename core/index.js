@@ -665,16 +665,17 @@ class Processor {
 		let commentText;
 		util.postProcessDoc(this.doc);
 		const url = util.parseURL(this.baseURI);
+		let infobarSaveDate = this.options.saveDate, removeSavedDate = this.options.removeSavedDate;
 		if (this.options.insertSingleFileComment) {
 			const firstComment = this.doc.documentElement.firstChild;
-			let infobarURL = this.options.saveUrl, infobarSaveDate = this.options.saveDate, removeSavedDate = this.options.removeSavedDate;
+			let infobarURL = this.options.saveUrl;
 			if (firstComment.nodeType == 8 && (firstComment.textContent.includes(util.COMMENT_HEADER_LEGACY) || firstComment.textContent.includes(util.COMMENT_HEADER))) {
 				const info = this.doc.documentElement.firstChild.textContent.split("\n");
 				try {
 					const [, , url, saveDate] = info;
 					infobarURL = url.split("url: ")[1].trim();
 					if (saveDate.trimStart().startsWith("saved date: ")) {
-						infobarSaveDate = saveDate.split("saved date: ")[1];
+						infobarSaveDate = saveDate.split("saved date: ")[1].trim();
 					} else {
 						removeSavedDate = true;
 					}
@@ -705,7 +706,7 @@ class Processor {
 			infobarElement.remove();
 		}
 		if (this.options.includeInfobar) {
-			util.appendInfobar(this.doc, this.options);
+			util.appendInfobar(this.doc, { ...this.options, saveDate: removeSavedDate ? undefined : infobarSaveDate });
 		}
 		if (this.options.insertCanonicalLink && this.options.saveUrl.match(HTTP_URI_PREFIX)) {
 			let canonicalLink = this.doc.querySelector("link[rel=canonical]");
