@@ -11,26 +11,27 @@ let failed = false;
 // new one, so the copy still says where and when the page was first saved. A page saved with
 // removeSavedDate has no date line in its comment: saving it again with the date wrote
 // "saved date: undefined", and the infobar showed "undefined" as its message. When the comment had
-// a message holding "saved date: ", the end of the message was written as the date.
+// a message holding "saved date: ", the end of the message was written as the date. The date of the
+// second save is not the capture date of the content, so such a page is saved again without a date.
 
 // a page saved without its date and saved again with it
 {
-	const data = extractInfobarData(await resave({ removeSavedDate: true }, {}));
-	check("the URL is kept", data.saveUrl, PAGE_URL);
-	check("the date is a date", readDate(data.saveDate), "a date");
+	const doc = await resave({ removeSavedDate: true }, {});
+	check("the URL is kept", extractInfobarData(doc).saveUrl, PAGE_URL);
+	check("no date is written", readDateLine(doc), undefined);
 }
 
-// the same with a message, which comes after the date in the comment
+// the same with a message, which comes where the date line would be in the comment
 {
-	const data = extractInfobarData(await resave({ removeSavedDate: true, infobarTemplate: "message" }, { infobarTemplate: "message" }));
-	check("the date is a date before a message", readDate(data.saveDate), "a date");
-	check("the message is written", data.infobarContent, "message");
+	const doc = await resave({ removeSavedDate: true, infobarTemplate: "message" }, { infobarTemplate: "message" });
+	check("no date is written before a message", readDateLine(doc), undefined);
+	check("the message is written", extractInfobarData(doc).infobarContent, "message");
 }
 
 // the same with a message that holds "saved date: ", which is not the date
 {
-	const data = extractInfobarData(await resave({ removeSavedDate: true, infobarTemplate: "last saved date: unknown" }, {}));
-	check("the date is a date when the message names one", readDate(data.saveDate), "a date");
+	const doc = await resave({ removeSavedDate: true, infobarTemplate: "last saved date: unknown" }, {});
+	check("no date is written when the message names one", readDateLine(doc), undefined);
 }
 
 // control: a page saved with its date keeps that date when saved again
@@ -66,8 +67,8 @@ function parse(content) {
 	return new globalThis.DOMParser().parseFromString(content, "text/html");
 }
 
-function readDate(value) {
-	return value && !isNaN(Date.parse(value)) ? "a date" : value;
+function readDateLine(doc) {
+	return doc.documentElement.firstChild.textContent.split("\n").find(line => line.trimStart().startsWith("saved date: "));
 }
 
 function check(label, actual, expected) {
