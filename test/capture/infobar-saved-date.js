@@ -1,4 +1,5 @@
 import { capture, html } from "./common.js";
+import { extractInfobarData, refreshInfobarInfo } from "../../core/infobar.js";
 
 const PAGE_URL = "https://example.com/page.html";
 const PAGE = html("<h1>page</h1>");
@@ -63,6 +64,18 @@ let failed = false;
 	check("the infobar of the page saved again holds no date", readInfobarText(content), NO_INFO);
 }
 
+// When the page is opened, the script of the infobar writes its text again from the comment. With
+// neither a message nor a date it wrote nothing, and the infobar showed its link to the saved URL
+// next to an empty text, while the file said "No info". The function is written into the saved page
+// as text, so it is run here from its text, where it cannot use anything from its module.
+{
+	const refresh = new Function("return " + refreshInfobarInfo.toString())();
+	check("the displayed text without a date", await display(refresh, { includeInfobar: true, removeSavedDate: true }), NO_INFO);
+	check("the displayed text with a message", await display(refresh, { includeInfobar: true, removeSavedDate: true, infobarTemplate: "message" }), "message");
+	const content = await save(PAGE, { includeInfobar: true });
+	check("the displayed text with a date", await display(refresh, { includeInfobar: true }, content), readCommentDate(content));
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
@@ -71,6 +84,17 @@ console.log("OK");
 
 function save(content, options) {
 	return capture({ [PAGE_URL]: { body: content } }, { url: PAGE_URL, content, insertSingleFileComment: true, saveUrl: PAGE_URL, ...options });
+}
+
+// builds the infobar the way a browser does from the saved page, with a shadow root holding the two
+// elements the script writes into, then runs the script on it with the data read from the comment
+async function display(refresh, options, savedContent) {
+	const content = savedContent || await save(PAGE, options);
+	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
+	const shadowRoot = doc.querySelector("single-file-infobar").attachShadow({ mode: "open" });
+	shadowRoot.innerHTML = "<div class=infobar-content><span>text of the file</span><a class=infobar-link-icon></a></div>";
+	refresh(doc, extractInfobarData(doc));
+	return shadowRoot.querySelector(".infobar-content span").textContent.trim();
 }
 
 function readCommentDate(content) {

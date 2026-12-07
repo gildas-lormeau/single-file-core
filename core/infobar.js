@@ -367,7 +367,7 @@ function refreshInfobarInfo(doc, { saveUrl, infobarContent, saveDate }) {
 		const infobarElement = doc.querySelector("single-file-infobar");
 		const shadowRootFragment = infobarElement.shadowRoot;
 		const infobarContentElement = shadowRootFragment.querySelector(".infobar-content span");
-		infobarContentElement.textContent = infobarContent || saveDate;
+		infobarContentElement.textContent = infobarContent || saveDate || "No info";
 		const linkElement = shadowRootFragment.querySelector(".infobar-content .infobar-link-icon");
 		linkElement.href = saveUrl;
 		linkElement.title = "Open source URL: " + saveUrl;
