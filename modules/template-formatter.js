@@ -113,8 +113,13 @@ async function formatFilename(content, doc, options) {
 	return filename.trim();
 }
 
-function getValidDate(date, defaultDate) {
-	return date && isNaN(date.getTime()) ? defaultDate : date;
+function getValidDate(value, defaultDate) {
+	if (value) {
+		const date = typeof value.getTime == "function" ? value : new Date(value);
+		return isNaN(date.getTime()) ? defaultDate : date;
+	} else {
+		return value;
+	}
 }
 
 async function evalTemplate(template = "", options, content, doc, context = {}) {

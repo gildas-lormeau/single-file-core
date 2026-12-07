@@ -36,6 +36,16 @@ check("invalid visit date", await format("{year-utc} {visit-year-utc}", SAVE_DAT
 // an invalid save date does not change a valid visit date
 check("valid visit date kept", (await format("{visit-year-utc} {visit-date-iso}", new Date("x"), VISIT_DATE)), "2019 2019-01-02");
 
+// A date that is not a Date object. The auto-save of the Chromium extension sends its options from
+// one page of the extension to another, and a date arrives there as the text JSON gives it. Such a
+// value used to be kept as it was, and it made the naming fail only when a variable used it: it is
+// now read as the date it stands for.
+check("a date as text does not prevent the naming", await format("{year-utc}", SAVE_DATE, VISIT_DATE.toJSON()), "2021");
+check("a visit date as text is read", await format("{visit-year-utc} {visit-date-iso}", SAVE_DATE, VISIT_DATE.toJSON()), "2019 2019-01-02");
+check("a save date as text is read", await format("{year-utc} {date-iso}", SAVE_DATE.toJSON(), VISIT_DATE), "2021 2021-03-04");
+check("a date as a number is read", await format("{year-utc} {visit-year-utc}", SAVE_DATE.getTime(), VISIT_DATE.getTime()), "2021 2019");
+check("a visit date that is no date is the save date", await format("{year-utc} {visit-year-utc}", SAVE_DATE, {}), "2021 2021");
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
