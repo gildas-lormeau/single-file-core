@@ -884,9 +884,10 @@ class Processor {
 		if (optionsElement) {
 			const options = parsePageOptions(optionsElement);
 			if (options) {
+				const { saveDate, visitDate } = this.options;
 				PAGE_FILENAME_OPTION_NAMES.filter(name => name in options).forEach(name => this.options[name] = options[name]);
-				this.options.saveDate = new Date(this.options.saveDate);
-				this.options.visitDate = new Date(this.options.visitDate);
+				this.options.saveDate = getPageDate(options.saveDate, saveDate);
+				this.options.visitDate = getPageDate(options.visitDate, visitDate);
 			}
 		}
 	}
@@ -897,6 +898,10 @@ class Processor {
 			const options = parsePageOptions(optionsElement);
 			if (options) {
 				PAGE_FORMAT_OPTION_NAMES.forEach(name => options[name] = this.options[name]);
+				if (this.options.removeSavedDate) {
+					delete options.saveDate;
+					delete options.visitDate;
+				}
 				optionsElement.textContent = JSON.stringify(options);
 			}
 		} else {
@@ -905,8 +910,8 @@ class Processor {
 			optionsElement.setAttribute(SCRIPT_OPTIONS, "");
 			optionsElement.textContent = JSON.stringify({
 				saveUrl: this.options.saveUrl,
-				saveDate: this.options.saveDate.getTime(),
-				visitDate: (this.options.visitDate || this.options.saveDate).getTime(),
+				saveDate: this.options.removeSavedDate ? undefined : this.options.saveDate.getTime(),
+				visitDate: this.options.removeSavedDate ? undefined : (this.options.visitDate || this.options.saveDate).getTime(),
 				filenameTemplate: this.options.filenameTemplate,
 				filenameReplacedCharacters: this.options.filenameReplacedCharacters,
 				filenameReplacementCharacter: this.options.filenameReplacementCharacter,
@@ -2499,6 +2504,11 @@ function getExpectedParagraphTrackId(trackedElements, trackId) {
 
 function getParentTrackId(trackId) {
 	return trackId.split(".").slice(0, -1).join(".");
+}
+
+function getPageDate(value, defaultDate) {
+	const date = new Date(value);
+	return value === undefined || isNaN(date.getTime()) ? defaultDate : date;
 }
 
 function parsePageOptions(optionsElement) {

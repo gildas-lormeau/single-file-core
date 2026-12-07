@@ -113,9 +113,15 @@ async function formatFilename(content, doc, options) {
 	return filename.trim();
 }
 
+function getValidDate(date, defaultDate) {
+	return date && isNaN(date.getTime()) ? defaultDate : date;
+}
+
 async function evalTemplate(template = "", options, content, doc, context = {}) {
 	const { dontReplaceSlash } = context;
-	context.currentDate = options.saveDate || new Date();
+	const saveDate = getValidDate(options.saveDate, new Date());
+	const visitDate = getValidDate(options.visitDate, saveDate);
+	context.currentDate = saveDate || new Date();
 	const url = new URL(options.saveUrl || options.url);
 	const urlHref = decode(url.href);
 	const params = Array.from(new URLSearchParams(url.search));
@@ -194,11 +200,11 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		variables["digest-sha-384"] = { getter: async () => digest("SHA-384", content) };
 		variables["digest-sha-512"] = { getter: async () => digest("SHA-512", content) };
 	}
-	if (options.saveDate) {
-		addDateVariables(options.saveDate);
+	if (saveDate) {
+		addDateVariables(saveDate);
 	}
-	if (options.visitDate) {
-		addDateVariables(options.visitDate, "visit-");
+	if (visitDate) {
+		addDateVariables(visitDate, "visit-");
 	}
 	const functions = {
 		"if-empty": (...values) => {
