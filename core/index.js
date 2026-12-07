@@ -667,13 +667,17 @@ class Processor {
 		const url = util.parseURL(this.baseURI);
 		if (this.options.insertSingleFileComment) {
 			const firstComment = this.doc.documentElement.firstChild;
-			let infobarURL = this.options.saveUrl, infobarSaveDate = this.options.saveDate;
+			let infobarURL = this.options.saveUrl, infobarSaveDate = this.options.saveDate, removeSavedDate = this.options.removeSavedDate;
 			if (firstComment.nodeType == 8 && (firstComment.textContent.includes(util.COMMENT_HEADER_LEGACY) || firstComment.textContent.includes(util.COMMENT_HEADER))) {
 				const info = this.doc.documentElement.firstChild.textContent.split("\n");
 				try {
 					const [, , url, saveDate] = info;
 					infobarURL = url.split("url: ")[1].trim();
-					infobarSaveDate = saveDate.split("saved date: ")[1];
+					if (saveDate.trimStart().startsWith("saved date: ")) {
+						infobarSaveDate = saveDate.split("saved date: ")[1];
+					} else {
+						removeSavedDate = true;
+					}
 					firstComment.remove();
 					// eslint-disable-next-line no-unused-vars
 				} catch (error) {
@@ -683,7 +687,7 @@ class Processor {
 			const infobarContent = (this.options.infobarContent || "").replace(/\\n/g, "\n").replace(/\\t/g, "\t");
 			commentText = "\n " + (this.options.useLegacyCommentHeader ? util.COMMENT_HEADER_LEGACY : util.COMMENT_HEADER) +
 				" \n url: " + infobarURL +
-				(this.options.removeSavedDate ? " " : " \n saved date: " + infobarSaveDate) +
+				(removeSavedDate ? " " : " \n saved date: " + infobarSaveDate) +
 				(infobarContent ? " \n info: " + infobarContent : "") + "\n";
 			// the infobar template resolves {page-title} and its kind against the captured page, so
 			// this text can carry "-->" and close the comment early, turning the rest into markup.
