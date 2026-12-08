@@ -59,6 +59,28 @@ let failed = false;
 	check("no date appeared", data.saveDate, undefined);
 }
 
+// The lines of the comment are read by their label at the start of the line. A message holding the
+// text of a label was split on it: "Archive info: copy" was read as "Archive", and on a page saved
+// without its date, "Last saved date: never" was read as the date and the message was lost.
+{
+	const doc = await captureDocument({ infobarTemplate: "Archive info: copy" });
+	check("a message holding \"info: \" is read whole", extractInfobarData(doc).infobarContent, "Archive info: copy");
+	updateInfobarContent(doc, "Note info: one\ninfo: two");
+	check("an updated message holding \"info: \" is read whole", extractInfobarData(doc).infobarContent, "Note info: one\ninfo: two");
+}
+{
+	const doc = await captureDocument({ infobarTemplate: "Last saved date: never", removeSavedDate: true });
+	const data = extractInfobarData(doc);
+	check("a message holding \"saved date: \" is not read as the date", data.saveDate, undefined);
+	check("a message holding \"saved date: \" is read whole", data.infobarContent, "Last saved date: never");
+}
+{
+	const doc = await captureDocument({ infobarTemplate: "Last saved date: never" });
+	const data = extractInfobarData(doc);
+	check("control: the date is read before such a message", Boolean(data.saveDate) && !data.saveDate.includes("never"), true);
+	check("control: the message is read after the date", data.infobarContent, "Last saved date: never");
+}
+
 // the message is in a comment, which it must not close: the rest would become markup of the page
 {
 	const doc = await captureDocument({});

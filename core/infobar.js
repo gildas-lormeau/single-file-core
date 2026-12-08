@@ -329,12 +329,13 @@ function extractInfobarData(doc, signature = SINGLE_FILE_SIGNATURE) {
 		if (saveUrl) {
 			let infobarContent, saveDate;
 			if (optionalData.length) {
-				saveDate = optionalData[0].split("saved date: ")[1];
+				const saveDateMatch = optionalData[0].match(/^\s*saved date: (.*)/);
+				saveDate = saveDateMatch ? saveDateMatch[1] : undefined;
 				if (saveDate) {
 					optionalData.shift();
 				}
 				if (optionalData.length > 1) {
-					let content = optionalData[0].split("info: ")[1].trim();
+					let content = optionalData[0].replace(/^\s*info: /, "").trim();
 					for (let indexLine = 1; indexLine < optionalData.length - 1; indexLine++) {
 						content += "\n" + optionalData[indexLine].trim();
 					}
