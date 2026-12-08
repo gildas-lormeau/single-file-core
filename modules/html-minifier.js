@@ -68,6 +68,8 @@ const booleanAttributes = [
 	"visible"
 ];
 
+const HIDDEN_ATTRIBUTE_NAME = "hidden";
+const HIDDEN_UNTIL_FOUND_VALUE = "until-found";
 const noWhitespaceCollapseElements = ["SCRIPT", "STYLE", "PRE", "TEXTAREA"];
 
 // Source: https://www.w3.org/TR/html4/sgml/dtd.html#events (Generic Attributes)
@@ -152,7 +154,7 @@ function process(doc, options) {
 function collapseBooleanAttributes(node) {
 	if (node.nodeType == Node_ELEMENT_NODE) {
 		Array.from(node.attributes).forEach(attribute => {
-			if (booleanAttributes.includes(attribute.name)) {
+			if (booleanAttributes.includes(attribute.name) && !(attribute.name == HIDDEN_ATTRIBUTE_NAME && attribute.value.toLowerCase() == HIDDEN_UNTIL_FOUND_VALUE)) {
 				node.setAttribute(attribute.name, "");
 			}
 		});
