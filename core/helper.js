@@ -1366,7 +1366,7 @@ function testHiddenElement(element, computedStyle) {
 		const opacity = computedStyle.getPropertyValue("opacity");
 		const visibility = computedStyle.getPropertyValue("visibility");
 		hidden = display == "none";
-		if (!hidden && (opacity == "0" || visibility == "hidden") && element.getBoundingClientRect) {
+		if (!hidden && display != "contents" && (opacity == "0" || visibility == "hidden") && element.getBoundingClientRect) {
 			const boundingRect = element.getBoundingClientRect();
 			hidden = !boundingRect.width && !boundingRect.height;
 		}
