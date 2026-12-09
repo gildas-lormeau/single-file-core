@@ -1759,6 +1759,7 @@ class Processor {
 
 	async resolveStylesheetsURLs() {
 		const styleElementGroups = new Map();
+		this.doc.querySelectorAll("[" + util.DISABLED_STYLESHEET_ATTRIBUTE_NAME + "]").forEach(element => removeElement(element));
 		this.options.inlineStylesheets = new Map();
 		this.options.inlineStylesheetsRefs = new Map();
 		Array.from(this.doc.querySelectorAll("style")).filter(element => this.processorHelper.testStylesheetElement(element)).forEach(styleElement => {
