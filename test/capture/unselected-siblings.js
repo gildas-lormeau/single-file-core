@@ -53,7 +53,7 @@ let failed = false;
 		check("copy " + (index + 1) + " leaves no box", /[{;]height:0!important/.test(ruleText) && /[{;]width:0!important/.test(ruleText), true);
 		check("copy " + (index + 1) + " leaves no space around it", /[{;]margin:0!important/.test(ruleText) && /[{;]padding:0!important/.test(ruleText), true);
 		check("copy " + (index + 1) + " does not take the element out of the flow", /display:none/.test(ruleText.split("}svg")[0]), false);
-		check("copy " + (index + 1) + " makes a hidden svg a block", /\}svg\.sf-unselected[^{]*\{display:block!important(\}|$)/.test(ruleText), true);
+		check("copy " + (index + 1) + " makes a hidden svg a block that stays visible", /\}svg\.sf-unselected[^{]*\{display:block!important;visibility:visible!important(\}|$)/.test(ruleText), true);
 	});
 	check("the stylesheet is written once", stylesheets.filter(text => text.includes("sf-unselected")).length, 1);
 	const nav = styleOf(content, "nav");

@@ -6,7 +6,7 @@
 // elements.
 //
 // What keeps a symbol: an href or xlink:href naming its id, on any element and whatever precedes the
-// "#"; a reference from a symbol that is itself kept; an id on one of its descendants, because a
+// "#", and whatever space follows the id, which a browser strips; a reference from a symbol that is itself kept; an id on one of its descendants, because a
 // gradient or a clip path defined there can be used from a stylesheet, which this pass does not read.
 // Scripts can add a <use> later, so nothing is removed when they are saved with the page.
 import { capture, html } from "./common.js";
@@ -24,12 +24,14 @@ const SPRITE = "<svg style=\"display:none\">" +
 	"<symbol id=\"absolute\" viewBox=\"0 0 8 8\"><path d=\"M0 0h7\"/></symbol>" +
 	"<symbol id=\"caf&eacute;\" viewBox=\"0 0 8 8\"><path d=\"M0 0h8\"/></symbol>" +
 	"<symbol viewBox=\"0 0 8 8\"><path d=\"M0 0h9\"/></symbol>" +
+	"<symbol id=\"spaced\" viewBox=\"0 0 8 8\"><path d=\"M0 0h10\"/></symbol>" +
 	"</svg>";
 const USES = "<svg><use href=\"#used\"/></svg>" +
 	"<svg><use xlink:href=\"#xlink\"/></svg>" +
 	"<svg><use href=\"#outer\"/></svg>" +
 	"<svg><use href=\"" + PAGE_URL + "#absolute\"/></svg>" +
 	"<svg><use href=\"#caf%C3%A9\"/></svg>" +
+	"<svg><use href=\"#spaced \"/></svg>" +
 	"<symbol id=\"html\">text</symbol>";
 const PAGE = html(SPRITE + USES);
 
@@ -45,20 +47,21 @@ let failed = false;
 	check("a symbol holding an element with an id is kept", symbols.includes("gradient"), true);
 	check("a reference written with the URL of the page counts", symbols.includes("absolute"), true);
 	check("a percent-encoded reference counts", symbols.includes("café"), true);
+	check("a reference with a space after the id counts", symbols.includes("spaced"), true);
 	check("a symbol without an id is removed", symbols.includes(null), false);
 	check("a <symbol> written outside an <svg> is not an SVG symbol and is kept", symbols.includes("html"), true);
-	check("no other symbol is left", symbols.length, 8);
+	check("no other symbol is left", symbols.length, 9);
 }
 
 // The two switches: scripts saved with the page can add a <use> after load, as the Twenty Seventeen
 // page does for one icon, and the pass belongs to the option removing hidden elements.
 {
 	const symbols = await captureSymbols({ blockScripts: false, removeHiddenElements: true });
-	check("nothing is removed when the scripts are saved", symbols.length, 12);
+	check("nothing is removed when the scripts are saved", symbols.length, 13);
 }
 {
 	const symbols = await captureSymbols({ blockScripts: true, removeHiddenElements: false });
-	check("nothing is removed when hidden elements are kept", symbols.length, 12);
+	check("nothing is removed when hidden elements are kept", symbols.length, 13);
 }
 
 if (failed) {

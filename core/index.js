@@ -544,7 +544,9 @@ const BROKEN_IMAGE_ATTRIBUTE_NAME = "data-sf-broken";
 const SVG_KEPT_CONTENT_SELECTOR = "style, link, filter[id], clipPath[id], mask[id], linearGradient[id], radialGradient[id], pattern[id], marker[id]";
 const SVG_REFERENCE_ATTRIBUTE_NAMES = ["href", "xlink:href"];
 const ID_LIST_ATTRIBUTE_NAMES = ["aria-labelledby", "aria-describedby"];
-const REGEXP_URL_FRAGMENT = /url\(\s*["']?#([^"')\s]+)/g;
+const REGEXP_URL_FRAGMENT = /url\(\s*["']?#([^"')\s]+)/gi;
+const REGEXP_URL_IGNORED_CHARACTERS = /[\t\n\r]/g;
+const REGEXP_URL_TRAILING_CHARACTERS = /[ \f]+$/;
 const HIDDEN_NODE_STYLE = [
 	["visibility", "hidden"],
 	["width", "0"],
@@ -561,7 +563,7 @@ const HIDDEN_NODE_STYLE = [
 ];
 const HIDDEN_NODE_CLASS_NAME = "sf-unselected";
 const HIDDEN_NODE_SELECTOR_SUFFIX = ":not(#_):not(#_):not(#_)";
-const HIDDEN_SVG_NODE_STYLE = [["display", "block"]];
+const HIDDEN_SVG_NODE_STYLE = [["display", "block"], ["visibility", "visible"]];
 const IMPORTANT_PRIORITY = "!important";
 const ORDER_DEPENDENT_RULE = /@(layer|import)\b/i;
 const MANIFEST_TOP_WINDOW_ID = "0";
@@ -1035,7 +1037,7 @@ class Processor {
 			const unusedElements = new Set();
 			const unusedElementIds = new Map();
 			doc.body.querySelectorAll("svg").forEach(svgElement => {
-				if (svgElement.namespaceURI == SVG_NAMESPACE_URI && !isMarked(svgElement) && !svgElement.closest("template") &&
+				if (svgElement.namespaceURI == SVG_NAMESPACE_URI && !isMarked(svgElement) && !svgElement.closest("template") && !svgElement.parentElement.closest("svg") &&
 					!svgElement.querySelector("[" + util.SELECTED_CONTENT_ATTRIBUTE_NAME + "]") && !svgElement.querySelector(SVG_KEPT_CONTENT_SELECTOR)) {
 					unusedElements.add(svgElement);
 					[svgElement, ...svgElement.querySelectorAll("[id]")].forEach(element => {
@@ -1052,6 +1054,13 @@ class Processor {
 					doc.querySelectorAll("*").forEach(element => getReferencedIds(element).forEach(id => {
 						if (unusedElementIds.has(id)) {
 							references.push({ element, id });
+						}
+					}));
+				}
+				if (unusedElementIds.size) {
+					doc.querySelectorAll("style").forEach(styleElement => getURLFragmentIds(styleElement.textContent).forEach(id => {
+						if (unusedElementIds.has(id)) {
+							unusedElementIds.get(id).forEach(svgElement => unusedElements.delete(svgElement));
 						}
 					}));
 				}
@@ -1085,20 +1094,11 @@ class Processor {
 			const ids = [];
 			Array.from(element.attributes).forEach(({ name, value }) => {
 				if (SVG_REFERENCE_ATTRIBUTE_NAMES.includes(name)) {
-					if (value.includes("#")) {
-						const fragment = value.substring(value.indexOf("#") + 1);
-						ids.push(fragment);
-						try {
-							ids.push(decodeURIComponent(fragment));
-							// eslint-disable-next-line no-unused-vars
-						} catch (error) {
-							// ignored
-						}
-					}
+					ids.push(...getFragmentIds(value));
 				} else if (ID_LIST_ATTRIBUTE_NAMES.includes(name)) {
 					ids.push(...value.split(/\s+/));
-				} else if (value.includes("url(")) {
-					ids.push(...Array.from(value.matchAll(REGEXP_URL_FRAGMENT)).map(match => match[1]));
+				} else {
+					ids.push(...getURLFragmentIds(value));
 				}
 			});
 			return ids;
@@ -1591,15 +1591,8 @@ class Processor {
 				const references = [];
 				this.doc.querySelectorAll("*").forEach(element => {
 					[element.getAttribute("href"), element.getAttribute("xlink:href")].forEach(href => {
-						if (href && href.includes("#")) {
-							const fragment = href.substring(href.indexOf("#") + 1);
-							references.push({ element, fragment });
-							try {
-								references.push({ element, fragment: decodeURIComponent(fragment) });
-								// eslint-disable-next-line no-unused-vars
-							} catch (error) {
-								// ignored
-							}
+						if (href) {
+							getFragmentIds(href).forEach(fragment => references.push({ element, fragment }));
 						}
 					});
 				});
@@ -2394,6 +2387,26 @@ function getOnEventAttributeNames(doc) {
 
 function isDataURL(url) {
 	return url && (url.startsWith(DATA_URI_PREFIX) || url.startsWith(BLOB_URI_PREFIX));
+}
+
+function getFragmentIds(value) {
+	const ids = [];
+	value = value.replace(REGEXP_URL_IGNORED_CHARACTERS, "").replace(REGEXP_URL_TRAILING_CHARACTERS, "");
+	if (value.includes("#")) {
+		const fragment = value.substring(value.indexOf("#") + 1);
+		ids.push(fragment);
+		try {
+			ids.push(decodeURIComponent(fragment));
+			// eslint-disable-next-line no-unused-vars
+		} catch (error) {
+			// ignored
+		}
+	}
+	return ids;
+}
+
+function getURLFragmentIds(value) {
+	return Array.from(value.matchAll(REGEXP_URL_FRAGMENT)).map(match => match[1]);
 }
 
 function testIgnoredPath(resourceURL) {

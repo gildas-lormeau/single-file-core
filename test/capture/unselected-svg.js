@@ -9,7 +9,13 @@
 // an href, xlink:href, url(#id) or aria-labelledby of a selected element, or of an <svg> that is kept,
 // names an id inside it. The references of the hidden blocks do not count. An <svg> holding a <style>,
 // a <link>, or something a stylesheet can use by id (gradient, pattern, filter, clip path, mask,
-// marker) is kept as before, because the stylesheets are not read at that point.
+// marker) is kept as before. A url(#id) written in a <style> element counts too, for the ids such
+// an <svg> does not keep by itself: the path of an offset-path. The stylesheets of <link> elements
+// are not read at that point.
+//
+// A reference is read as a browser reads it: "#id " with a space after it and URL(#id) in upper
+// case name the same element. An <svg> nested in another one follows it: it was looked at alone and
+// removed from a referenced <symbol>, which was then drawn empty (seen in Chrome 158, 2026-12-10).
 //
 // The <svg> holding a <style> is not covered here: the parser of the test DOM loses what follows a
 // <style> written inside an <svg>. It was checked in Chrome and Firefox when the pass was written.
@@ -31,16 +37,21 @@ const BEFORE = "<svg id=\"sibling-before\"><rect width=\"9\" height=\"9\"/></svg
 	"<svg id=\"gradient\"><linearGradient id=\"paint\"/></svg>" +
 	"<svg id=\"route-holder\"><path id=\"route\" d=\"M0 0h5\"/></svg>" +
 	"<svg id=\"titled\"><desc id=\"label\">label</desc></svg>" +
-	"<svg id=\"self\"><path id=\"self-shape\" d=\"M0 0h6\"/><use href=\"#self-shape\"/></svg>";
+	"<svg id=\"self\"><path id=\"self-shape\" d=\"M0 0h6\"/><use href=\"#self-shape\"/></svg>" +
+	"<svg id=\"spaced-holder\"><path id=\"spaced\" d=\"M0 0h7\"/></svg>" +
+	"<svg id=\"upper-holder\"><path id=\"upper\" d=\"M0 0h8\"/></svg>" +
+	"<svg id=\"sheet-holder\"><path id=\"sheet\" d=\"M0 0h9\"/></svg>" +
+	"<svg id=\"nest-holder\"><symbol id=\"nest\"><svg id=\"nested\"><rect width=\"9\" height=\"9\"/></svg></symbol></svg>";
 const SELECTION = "<main " + SELECTED + ">" +
 	"<svg id=\"selected-svg\" " + SELECTED + "><use " + SELECTED + " href=\"#icon-selected\"/></svg>" +
-	"<svg id=\"selected-use\" " + SELECTED + "><use " + SELECTED + " xlink:href=\"#shape\"/><use " + SELECTED + " href=\"#chain-entry\"/></svg>" +
+	"<svg id=\"selected-use\" " + SELECTED + "><use " + SELECTED + " xlink:href=\"#shape\"/><use " + SELECTED + " href=\"#chain-entry\"/><use " + SELECTED + " href=\"#spaced \"/><use " + SELECTED + " href=\"#nest\"/></svg>" +
 	"<svg id=\"selected-empty\" " + SELECTED + "></svg>" +
 	"<p " + SELECTED + " style=\"offset-path:url(#route)\" aria-labelledby=\"other label\">selected</p>" +
+	"<p " + SELECTED + " style=\"offset-path:URL(#upper)\">selected too</p>" +
 	"</main>";
 const AFTER = "<footer id=\"footer\"><svg id=\"footer-icon\"><rect width=\"9\" height=\"9\"/></svg></footer>" +
 	"<svg id=\"sibling-after\"><rect width=\"9\" height=\"9\"/></svg>";
-const PAGE = html(SPRITE + BEFORE + SELECTION + AFTER).replace("<body", "<body " + SELECTED).replace("<html", "<html " + SELECTED);
+const PAGE = html(SPRITE + BEFORE + SELECTION + AFTER, "<style>.absent{offset-path:url(#sheet)}</style>").replace("<body", "<body " + SELECTED).replace("<html", "<html " + SELECTED);
 
 let failed = false;
 
@@ -59,7 +70,11 @@ let failed = false;
 	check("an svg referenced by url() in an attribute is kept", has(doc, "route-holder"), true);
 	check("an svg referenced by aria-labelledby is kept", has(doc, "titled"), true);
 	check("an svg that only references itself is removed", has(doc, "self"), false);
-	check("both symbols are still there without the hidden elements option", doc.querySelectorAll("symbol").length, 2);
+	check("an svg referenced with a space after the id is kept", has(doc, "spaced-holder"), true);
+	check("an svg referenced by URL() in upper case is kept", has(doc, "upper-holder"), true);
+	check("an svg referenced by url() in a style element is kept", has(doc, "sheet-holder"), true);
+	check("an svg nested in a referenced symbol is kept with it", has(doc, "nest-holder") && has(doc, "nested"), true);
+	check("the three symbols are still there without the hidden elements option", doc.querySelectorAll("symbol").length, 3);
 }
 
 // With the option removing hidden elements, the symbol only the removed menu icon pointed at goes
@@ -67,13 +82,13 @@ let failed = false;
 {
 	const doc = await captureDocument({ selected: true, removeHiddenElements: true, blockScripts: true });
 	const symbols = Array.from(doc.querySelectorAll("symbol")).map(element => element.getAttribute("id"));
-	check("the symbol of an icon outside the selection is removed", symbols.join(), "icon-selected");
+	check("the symbol of an icon outside the selection is removed", symbols.join(), "icon-selected,nest");
 }
 
 // The control: a save of the whole page removes none of them.
 {
 	const doc = await captureDocument({});
-	check("nothing is removed when the whole page is saved", doc.querySelectorAll("svg").length, 17);
+	check("nothing is removed when the whole page is saved", doc.querySelectorAll("svg").length, 22);
 }
 
 if (failed) {
