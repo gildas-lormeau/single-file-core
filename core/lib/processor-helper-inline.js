@@ -218,7 +218,11 @@ function getProcessorHelperClass(utilInstance) {
 						element.media = stylesheetInfo.mediaText;
 					}
 				} else if (this.testStylesheetElement(element)) {
-					element.remove();
+					if (element.parentElement && element.parentElement != doc.head) {
+						element.textContent = "";
+					} else {
+						element.remove();
+					}
 				}
 			});
 			if (options.groupDuplicateStylesheets && doc.querySelector("style[" + DUPLICATE_STYLESHEET_ATTRIBUTE_NAME + "]")) {

@@ -53,12 +53,20 @@ function process(stylesheets, { keepPrintStyleSheets } = {}) {
 			} else {
 				stylesheets.delete(key);
 				if (key.element) {
-					key.element.remove();
+					removeElement(key.element);
 				}
 			}
 		}
 	});
 	return stats;
+}
+
+function removeElement(element) {
+	if (element.parentElement && element.parentElement != element.ownerDocument.head) {
+		element.replaceWith(element.ownerDocument.createElementNS(element.namespaceURI, element.localName));
+	} else {
+		element.remove();
+	}
 }
 
 function processRules(cssRules, stats, keepPrintStyleSheets, removedRules = []) {
