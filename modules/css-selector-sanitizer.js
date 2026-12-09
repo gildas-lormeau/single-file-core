@@ -95,7 +95,7 @@ function normalizeSelectorNode(selector) {
 		} else if (childNode.type === "TypeSelector" && typeof childNode.name === "string" && childNode.name.includes("|")) {
 			childNode.name = childNode.name.substring(childNode.name.lastIndexOf("|") + 1);
 		} else if (childNode.type === "PseudoElementSelector") {
-			selector.children.remove(current);
+			removeNode(selector.children, current);
 		} else if (childNode.type === "PseudoClassSelector") {
 			if (matchUnqueryablePseudoClass(childNode)) {
 				removeNode(selector.children, current);
