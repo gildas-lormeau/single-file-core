@@ -240,8 +240,7 @@ function setRegularTimeout(type, callback, delay) {
 	if (timeoutId) {
 		globalThis.clearTimeout(timeoutId);
 	}
-	timeouts.set(type, callback);
-	globalThis.setTimeout(callback, delay);
+	timeouts.set(type, globalThis.setTimeout(callback, delay));
 }
 
 async function clearAsyncTimeout(type) {

@@ -229,7 +229,7 @@
 			globalThis.localStorage = globalThis._singleFile_localStorage;
 			delete globalThis._singleFile_localStorage;
 		}
-		if (!globalThis._singleFile_indexedDB) {
+		if (globalThis._singleFile_indexedDB) {
 			delete globalThis.indexedDB;
 			globalThis.indexedDB = globalThis._singleFile_indexedDB;
 			delete globalThis._singleFile_indexedDB;

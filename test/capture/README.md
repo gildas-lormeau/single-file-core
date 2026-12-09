@@ -143,6 +143,7 @@ its own `!` line or nothing in it is ever committed.
 | `bare-pseudo-element-selectors.js` | `normalizeSelectorNode` in `modules/css-selector-sanitizer.js`. A pseudo-element standing alone after a combinator (`.a ~ ::before`, `.b > ::after`) is queried as `*`: removing it left an invalid selector and the rule was removed as matching nothing. Controls: the forms that were already kept, and a rule whose left side matches nothing. |
 | `block-images-fragment-urls.js` | `processStyle` in both processor helpers, with `blockImages`. A `url()` that is only a fragment (`fill: url(#gradient)`, `clip-path`, `filter`) references an element of the page, not an image, and is kept, in a stylesheet and in a style attribute, inline and in an archive. Control: the images are still blocked. |
 | `archive-failed-image-reduction.js` | `processAttribute` in `core/lib/processor-helper.js`, with `imageReductionFactor` above 1. An image whose fetch failed is not resized, so it is left as `data:,` with nothing registered, where the archive got a file holding the text "undefined". Control: the same page without reduction. |
+| `deferred-content-timers.js` | The timers of the deferred-content pass without `browser.runtime` (`setRegularTimeout` in `processors/lazy/content/content-lazy-loader.js`). The id `setTimeout` returns is stored, so a timer set again replaces the previous one instead of adding to it. Runs on a document of plain objects with recorded timers, without `dom.js`. |
 
 ## How it works
 
