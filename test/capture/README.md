@@ -141,6 +141,7 @@ its own `!` line or nothing in it is ever committed.
 | `work-style-element-position.js` | The working `<style>` element the capture keeps in the document while it runs. In the body it was the last child, so a `:last-child` or `:nth-last-child()` rule on the last element of the page matched nothing during the removal of unused styles and was removed. It sits in the head now. Controls: `:first-child` and `:only-child` rules, a rule matching nothing, and no working element left in the saved page. |
 | `empty-attributes-kept.js` | `removeEmptyAttributes` in `modules/html-minifier.js`. An empty `class`, `id`, `style`, `lang` or `dir` attribute is kept, with and without the HTML compression: `[class]`, `:not([class])` and `[id=""]` see it and `lang=""` stops the inheritance of the language. |
 | `bare-pseudo-element-selectors.js` | `normalizeSelectorNode` in `modules/css-selector-sanitizer.js`. A pseudo-element standing alone after a combinator (`.a ~ ::before`, `.b > ::after`) is queried as `*`: removing it left an invalid selector and the rule was removed as matching nothing. Controls: the forms that were already kept, and a rule whose left side matches nothing. |
+| `archive-failed-image-reduction.js` | `processAttribute` in `core/lib/processor-helper.js`, with `imageReductionFactor` above 1. An image whose fetch failed is not resized, so it is left as `data:,` with nothing registered, where the archive got a file holding the text "undefined". Control: the same page without reduction. |
 
 ## How it works
 
