@@ -7,6 +7,7 @@
 import { capture, html } from "./common.js";
 
 const PAGE_URL = "https://example.com/page.html";
+const IMPORT_URL = "https://example.com/a.css";
 const RULE = "p{color:rgb(1,2,3)}";
 
 let failed = false;
@@ -21,6 +22,12 @@ check("only screen in uppercase is kept", await style("@media only SCREEN{" + RU
 check("a print rule in uppercase is kept with keepPrintStyleSheets", await style("@media PRINT{" + RULE + "}", { keepPrintStyleSheets: true }), "@media PRINT{" + RULE + "}");
 check("a speech rule in uppercase is still removed", await style("@media SPEECH{" + RULE + "}a{color:red}"), "a{color:red}");
 
+// A list is kept when one of its queries is for the screen, and the media list of an `@import` is
+// read by the same comparison: the imported rules were lost with their import.
+check("a list holding screen in uppercase is kept", await style("@media PRINT, SCREEN{" + RULE + "}"), "@media PRINT,SCREEN{" + RULE + "}");
+check("an import for screen in uppercase is kept", await style("@import url(a.css) SCREEN;"), "@media SCREEN{" + RULE + "}");
+check("an import for print in uppercase is still removed", await style("@import url(a.css) PRINT;a{color:red}"), "a{color:red}");
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
@@ -30,7 +37,8 @@ console.log("OK");
 async function element(head, options) {
 	const content = html("<p>body</p>", head);
 	const saved = await capture({
-		[PAGE_URL]: { body: content }
+		[PAGE_URL]: { body: content },
+		[IMPORT_URL]: { body: RULE, contentType: "text/css" }
 	}, { url: PAGE_URL, content, removeUnusedStyles: false, removeAlternativeMedias: true, ...options });
 	return (saved.match(/<style[\s\S]*<\/style>/) || [""])[0];
 }
