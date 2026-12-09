@@ -2530,7 +2530,7 @@ function getPageDate(value, defaultDate) {
 }
 
 function appendAdoptedStylesheets(rootElement, adoptedStyleSheets, processorHelper) {
-	const stylesheetElements = Array.from(rootElement.querySelectorAll(STYLESHEET_ELEMENTS_SELECTOR)).filter(element => processorHelper.testStylesheetElement(element));
+	const stylesheetElements = Array.from(rootElement.querySelectorAll(STYLESHEET_ELEMENTS_SELECTOR)).filter(element => processorHelper.testStylesheetElement(element) && !element.closest("." + util.SINGLE_FILE_UI_ELEMENT_CLASS));
 	const lastStylesheetElement = stylesheetElements[stylesheetElements.length - 1];
 	if (lastStylesheetElement && lastStylesheetElement.localName == "style" && !STYLESHEET_STATE_ATTRIBUTE_NAMES.some(attributeName => lastStylesheetElement.getAttribute(attributeName))) {
 		lastStylesheetElement.textContent = processorHelper.closeStylesheetContent(lastStylesheetElement.textContent) + "\n" + adoptedStyleSheets.join("\n");

@@ -8,6 +8,11 @@ import "./dom.js";
 // in a <style> of the head when no stylesheet sits in the body. Otherwise they are appended to the
 // body as before. The shadow roots follow the same rule, which the end-to-end suite of
 // single-file-cli checks, since the DOM used here does not expose the content of a template.
+//
+// The extensions keep a <style> of their own in the body while a page is saved, marked as an
+// element of their interface and removed from the saved page. It was taken for the last stylesheet
+// of the page: the adopted stylesheets were merged into it and removed with it (core 1.25.0, found
+// with the extensions before they shipped that version). Such an element is not a place for them.
 import { capture, html } from "./common.js";
 
 const PAGE_URL = "https://example.com/page.html";
@@ -30,6 +35,10 @@ check("appended to the body when the last stylesheet of the body has a media", a
 	"<head></head><body><p>text</p><style media=\"screen\">p{color:green}</style><style>p{color:red}p{margin:1px}</style></body>");
 check("appended to the body when the last stylesheet of the body is linked", await save("<p>text</p><link rel=\"stylesheet\" href=\"" + SHEET_URL + "\">", ""),
 	"<head></head><body><p>text</p><style>p{color:green}</style><style>p{color:red}p{margin:1px}</style></body>");
+check("a style of the interface of the extension is not the last stylesheet of the page", await save("<p>text</p><style class=\"single-file-ui-element\">.single-file-ui-element{color:blue}</style>", "<style>p{color:green}</style>"),
+	"<head><style>p{color:green}p{color:red}p{margin:1px}</style></head><body><p>text</p></body>");
+check("nor a style inside an element of that interface", await save("<p>text</p><div class=\"single-file-ui-element\"><style>div{color:blue}</style></div>", ""),
+	"<head><style>p{color:red}p{margin:1px}</style></head><body><p>text</p></body>");
 check("control: without adopted stylesheets nothing is added", await save("<p>text</p>", "<style>p{color:green}</style>", []),
 	"<head><style>p{color:green}</style></head><body><p>text</p></body>");
 
