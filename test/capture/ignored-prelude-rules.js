@@ -8,6 +8,14 @@ import "./dom.js";
 // (measured in Chrome 158 with default options, 2026-12-09). An ignored @import is now removed
 // before anything is fetched. A rule the browser drops (an unknown at-rule, a style rule whose
 // selector it rejects) ends nothing, so an @import after it is still inlined.
+//
+// A `@namespace` rule follows the same kind of rule: it is ignored after a style rule or another
+// at-rule, and without a string or a url() it declares nothing. Left in the sheet, an ignored
+// `@namespace` became valid when the removal of unused styles removed the rule before it, and the
+// selectors using its prefix started to match (measured in Chrome 158 with default options,
+// 2026-12-09). It is removed with the ignored imports. A rule using a prefix its sheet does not
+// declare is dropped whole by the browser: it is saved as written, where it lost its unmatched
+// selectors and the selector that was left applied.
 import { capture, captureArchive, html } from "./common.js";
 
 const PAGE_URL = "https://example.com/page.html";
@@ -48,6 +56,25 @@ for (const [label, save] of [["", saveInline], [" (archive)", saveArchive]]) {
 	const content = await capture(RESOURCES, { url: PAGE_URL, content: html("<style>" + STYLES.inMedia + STYLES.afterRule + "</style>"), removeUnusedStyles: false, compressCSS: true });
 	check("no ignored @import is left in the saved sheet", content.includes("@import"), false);
 	check("control: the rules around it are kept", content.includes("@media screen{.x{margin:0}}") && content.includes("p{margin:0}"), true);
+}
+{
+	const SVG = "http://www.w3.org/2000/svg";
+	const body = "<svg><rect/></svg><p id=\"text\">text</p>";
+	check("a @namespace after a style rule is removed, with the rule before it or without", await saveStyles(".absent{margin:0}@namespace svg url(" + SVG + ");svg|rect{fill:red}", body), "svg|rect{fill:red}");
+	check("a @namespace after another at-rule is removed", await saveStyles("@media screen{p{margin:0}}@namespace svg url(" + SVG + ");", body), "@media screen{p{margin:0}}");
+	check("a @namespace inside a block is removed", await saveStyles("@media screen{@namespace svg url(" + SVG + ");p{margin:0}}", body), "@media screen{p{margin:0}}");
+	check("a @namespace without a string or a url() is removed", await saveStyles("@namespace svg;p{margin:0}", body), "p{margin:0}");
+	check("control: a @namespace at the start of the sheet is kept", (await saveStyles("@charset \"utf-8\";@namespace svg url(" + SVG + ");svg|rect{fill:red}", body)).includes("@namespace svg url(" + SVG + ");svg|rect{fill:red}"), true);
+	check("control: after an @import and a layer statement too", (await saveStyles("@layer base;@import url(first.css);@namespace svg url(" + SVG + ");svg|rect{fill:red}", body)).includes("@namespace svg url(" + SVG + ");svg|rect{fill:red}"), true);
+	check("a rule using an undeclared prefix is saved as written", await saveStyles("#text,nope|zzz{color:red}", body), "#text,nope|zzz{color:red}");
+	check("control: with a declared prefix its unmatched selectors are removed", (await saveStyles("@namespace svg url(" + SVG + ");#text,svg|zzz{color:red}", body)).endsWith("#text{color:red}"), true);
+	check("control: the universal and the empty prefix need no declaration", await saveStyles("#text,*|zzz,|zzz{color:red}", body), "#text{color:red}");
+}
+
+async function saveStyles(styles, body) {
+	const page = html(body, "<style>" + styles + "</style>");
+	const content = await capture(RESOURCES, { url: PAGE_URL, content: page, removeUnusedStyles: true, compressCSS: true });
+	return Array.from(content.matchAll(/<style>(.*?)<\/style>/gs)).map(match => match[1]).join("");
 }
 
 async function saveInline(styles) {

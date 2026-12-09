@@ -89,11 +89,12 @@ check("the namespace rule of a conditional import is written above its condition
 	["@namespace svg url(" + SVG + ");@media screen{@layer a{svg|rect.case-b{fill:lime}}}", "p.last{color:rgb(7,8,9)}"]);
 
 // A namespace rule after a style rule is invalid in the page too: it is not moved to the top, where
-// it would start to apply.
+// it would start to apply. It is removed, since a rule removed before it later would make it valid
+// (see ignored-prelude-rules.js).
 check("a namespace rule that is invalid in the page is not made valid",
 	await sheets("<style>@import \"e.css\"; p.last { color: rgb(7, 8, 9) }</style>",
 		{ "e.css": "rect.first { fill: lime } @namespace url(\"" + SVG + "\"); rect.second { fill: lime }" }),
-	["rect.first{fill:lime}@namespace url(" + SVG + ");rect.second{fill:lime}p.last{color:rgb(7,8,9)}"]);
+	["rect.first{fill:lime}rect.second{fill:lime}p.last{color:rgb(7,8,9)}"]);
 
 // A linked stylesheet goes through another function than a style element.
 check("a linked stylesheet is split the same way",

@@ -26,6 +26,7 @@ import { computeMaxSpecificity, PSEUDO_ELEMENT_SYNONYMS } from "./css-specificit
 import { parsePrelude } from "./css-scope-prelude-parser.js";
 import { sanitizeSelector, matchUnqueryableAttributeSelector, matchUnqueryablePseudoClass } from "./css-selector-sanitizer.js";
 import { ESCAPE_CHARACTER, decodeIdentifier, decodeName } from "./css-identifier.js";
+import { removeRule } from "./css-nested-rules.js";
 
 const DEBUG = false;
 
@@ -581,7 +582,7 @@ function minifyStylesheetRules(cssRules, stylesheets, processingContext, docCont
 			declarationsOrder = undefined;
 		}
 	}
-	removedRules.forEach(cssRule => cssRules.remove(cssRule));
+	removedRules.forEach(cssRule => removeRule(cssRules, cssRule));
 }
 
 function minifyRule(ruleData, cssRule, stylesheets, processingContext, removedRules, docContext) {
@@ -1681,7 +1682,7 @@ function removeStylesheetEmptyRules(cssRules, docContext) {
 			}
 		}
 	}
-	removedRules.forEach(cssRule => cssRules.remove(cssRule));
+	removedRules.forEach(cssRule => removeRule(cssRules, cssRule));
 }
 
 function removeUnmatchedSelectors(ruleData, removedSelectors, removedRules, cssRule, docContext) {

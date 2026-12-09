@@ -67,7 +67,7 @@ let util;
 import {
 	getProcessorHelperCommonClass,
 	FRAGMENT_URL_PREFIX,
-	removeIgnoredImports,
+	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
 	normalizeURL,
 	matchCharsetEquals,
@@ -249,7 +249,7 @@ function getProcessorHelperClass(utilInstance) {
 
 		async resolveImportURLs(stylesheet, baseURI, options, workStylesheet, importedStyleSheets = new Set(), stylesheetReferrer, importWrapperCount) {
 			let importFound;
-			removeIgnoredImports(stylesheet, importWrapperCount);
+			removeIgnoredPreludeRules(stylesheet, importWrapperCount);
 			this.resolveStylesheetURLs(stylesheet, baseURI, workStylesheet, stylesheetReferrer, options.stylesheetReferrers);
 			const imports = getImportFunctions(stylesheet);
 			await Promise.all(imports.map(async node => {

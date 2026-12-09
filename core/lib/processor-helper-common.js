@@ -78,7 +78,8 @@ const DISABLED_SCRIPT_URI = "javascript:void(0)";
 const SCRIPT_URI_ATTRIBUTE_NAMES = ["href", "src", "action", "formaction", "data"];
 const IMPORT_RULE_NAME = "import";
 const LAYER_RULE_NAME = "layer";
-const RULE_NAMES_ENDING_IMPORTS = ["namespace", "media", "supports", "font-face", "keyframes", "page", "layer", "container", "property", "counter-style", "font-feature-values", "font-palette-values", "scope", "starting-style", "position-try", "view-transition"];
+const NAMESPACE_RULE_NAME = "namespace";
+const RULE_NAMES_ENDING_IMPORTS = ["media", "supports", "font-face", "keyframes", "page", "layer", "container", "property", "counter-style", "font-feature-values", "font-palette-values", "scope", "starting-style", "position-try", "view-transition"];
 const SELECTOR_SUPPORTS_PREFIX = "selector(";
 const SELECTOR_SUPPORTS_SUFFIX = ")";
 const FRAGMENT_URL_PREFIX = "#";
@@ -113,7 +114,7 @@ let util, cssTree;
 export {
 	FRAGMENT_URL_PREFIX,
 	getProcessorHelperCommonClass,
-	removeIgnoredImports,
+	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
 	normalizeURL,
 	matchCharsetEquals,
@@ -977,7 +978,7 @@ function parseFontSource(source) {
 	}
 }
 
-function removeIgnoredImports(stylesheet, wrapperCount = 0) {
+function removeIgnoredPreludeRules(stylesheet, wrapperCount = 0) {
 	let rules = stylesheet.children;
 	for (let indexWrapper = 0; rules && indexWrapper < wrapperCount; indexWrapper++) {
 		const wrapper = rules.first;
@@ -985,31 +986,40 @@ function removeIgnoredImports(stylesheet, wrapperCount = 0) {
 	}
 	if (rules) {
 		const precedingRules = [];
-		let importAllowed = true, importFound = false;
+		let importAllowed = true, namespaceAllowed = true, importFound = false;
 		rules.forEach((node, item, list) => {
 			if (node.type == "Atrule") {
 				const name = node.name.toLowerCase();
-				if (name == IMPORT_RULE_NAME) {
-					importAllowed = importAllowed && !precedingRules.some(testValidRule);
+				if (name == IMPORT_RULE_NAME || name == NAMESPACE_RULE_NAME) {
+					if (precedingRules.some(testValidRule)) {
+						importAllowed = namespaceAllowed = false;
+					}
 					precedingRules.length = 0;
-					if (importAllowed) {
-						importFound = true;
+					if (name == IMPORT_RULE_NAME) {
+						if (importAllowed) {
+							importFound = true;
+						} else {
+							list.remove(item);
+						}
+					} else if (namespaceAllowed && testValidNamespaceRule(node)) {
+						importAllowed = false;
 					} else {
 						list.remove(item);
 					}
 				} else if (name == LAYER_RULE_NAME && !node.block) {
 					importAllowed = importAllowed && !importFound;
 				} else if (RULE_NAMES_ENDING_IMPORTS.includes(name)) {
-					importAllowed = false;
+					importAllowed = namespaceAllowed = false;
 				}
-			} else if (node.type == "Rule" && importAllowed) {
+			} else if (node.type == "Rule" && (importAllowed || namespaceAllowed)) {
 				precedingRules.push(node);
 			}
 			if (node.block) {
 				cssTree.walk(node.block, {
 					visit: "Atrule",
 					enter(nestedNode, nestedItem, nestedList) {
-						if (nestedNode.name.toLowerCase() == IMPORT_RULE_NAME) {
+						const nestedName = nestedNode.name.toLowerCase();
+						if (nestedName == IMPORT_RULE_NAME || nestedName == NAMESPACE_RULE_NAME) {
 							nestedList.remove(nestedItem);
 						}
 					}
@@ -1017,6 +1027,10 @@ function removeIgnoredImports(stylesheet, wrapperCount = 0) {
 			}
 		});
 	}
+}
+
+function testValidNamespaceRule(rule) {
+	return Boolean(rule.prelude && rule.prelude.children && rule.prelude.children.some(node => node.type == "Url" || node.type == "String"));
 }
 
 function testValidRule(rule) {
