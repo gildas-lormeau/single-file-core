@@ -103,11 +103,12 @@ function matchesMediaType(mediaText, keepPrintStyleSheets) {
 	if (!foundMediaTypes || !foundMediaTypes.length) {
 		foundMediaTypes = [{ not: false, value: MEDIA_ALL }];
 	}
-	return foundMediaTypes.some(mediaTypeInfo =>
-		!mediaTypeInfo.not && (
-			mediaTypeInfo.value == MEDIA_SCREEN ||
-			mediaTypeInfo.value == MEDIA_ALL ||
-			(keepPrintStyleSheets && mediaTypeInfo.value == MEDIA_PRINT)
-		)
-	);
+	return foundMediaTypes.some(mediaTypeInfo => {
+		const mediaType = mediaTypeInfo.value.toLowerCase();
+		return !mediaTypeInfo.not && (
+			mediaType == MEDIA_SCREEN ||
+			mediaType == MEDIA_ALL ||
+			(keepPrintStyleSheets && mediaType == MEDIA_PRINT)
+		);
+	});
 }
