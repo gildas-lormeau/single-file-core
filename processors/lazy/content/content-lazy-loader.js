@@ -45,6 +45,7 @@ const timeouts = new Map();
 
 let idleTimeoutCalls;
 let lastTimeoutId = 0;
+let started = false;
 
 if (browser && browser.runtime && browser.runtime.onMessage && browser.runtime.onMessage.addListener) {
 	browser.runtime.onMessage.addListener(message => {
@@ -65,6 +66,7 @@ if (browser && browser.runtime && browser.runtime.onMessage && browser.runtime.o
 
 export {
 	process,
+	testStarted,
 	resetZoomLevel
 };
 
@@ -112,11 +114,17 @@ function isScrollable(element) {
 }
 
 function resetZoomLevel(options) {
+	started = false;
 	hooksFrames.loadDeferredContentResetZoomLevel(options);
+}
+
+function testStarted() {
+	return started;
 }
 
 function triggerLazyLoading(options) {
 	idleTimeoutCalls = 0;
+	started = true;
 	return new Promise(async resolve => { // eslint-disable-line  no-async-promise-executor
 		let loadingImages;
 		const pendingImages = new Set();

@@ -141,12 +141,13 @@ async function onMessage(event) {
 			if (event.source) {
 				sendMessage(event.source, { method: ACK_INIT_REQUEST_MESSAGE, windowId: message.windowId, sessionId: message.sessionId });
 			}
-			if (!TOP_WINDOW) {
+			if (!TOP_WINDOW && testFirstRequest(message.sessionId)) {
 				globalThis.stop();
 				if (!message.options && RUNTIME_MESSAGING) {
 					message.options = await getOptions(message.sessionId);
 				}
 				if (message.options) {
+					sessions.get(message.sessionId).options = message.options;
 					if (message.options.loadDeferredContent) {
 						lazy.process(message.options);
 					}
@@ -254,6 +255,10 @@ function cleanupRequest(message) {
 		globalThis._singleFile_cleaningUp = true;
 		const sessionId = message.sessionId;
 		if (!TOP_WINDOW) {
+			const session = sessions.get(sessionId);
+			if (session && session.options && (session.options.loadDeferredContentKeepZoomLevel || session.options.loadDeferredContentKeepEmulatedScreenSize) && lazy.testStarted()) {
+				lazy.resetZoomLevel(session.options);
+			}
 			clearFrameTimeouts(sessionId);
 			sessions.delete(sessionId);
 		}
@@ -440,6 +445,17 @@ function clearFrameTimeouts(sessionId) {
 			}
 		});
 	}
+}
+
+function testFirstRequest(sessionId) {
+	let session = sessions.get(sessionId);
+	if (!session) {
+		session = { requestTimeouts: {} };
+		sessions.set(sessionId, session);
+	}
+	const firstRequest = !session.requested;
+	session.requested = true;
+	return firstRequest;
 }
 
 function createFrameResponseTimeout(sessionId, windowId) {
