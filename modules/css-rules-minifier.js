@@ -654,6 +654,7 @@ function minifyScopeRule(ruleData, cssRule, stylesheets, processingContext, remo
 	const newProcessingContext = {
 		...processingContext,
 		scopeStack: [...(processingContext.scopeStack || []), scopeContext],
+		ancestorsSelectors: [],
 		hasUnqueryableSelector: processingContext.hasUnqueryableSelector || scopeContext.hasUnqueryableSelector,
 		hasNestedUnqueryablePseudoClass: processingContext.hasNestedUnqueryablePseudoClass || scopeContext.hasNestedUnqueryablePseudoClass
 	};
@@ -673,7 +674,7 @@ function buildScopeContext(parsedPrelude, processingContext, docContext) {
 	const excludeAnalysis = analyzeScopeSelectors(excludeSelectors, processingContext.hasDefaultNamespace);
 	let rootElements;
 	if (includeSelectors.length) {
-		rootElements = collectScopeRootElements(includeSelectors, scopeStack, docContext);
+		rootElements = collectScopeRootElements(includeSelectors, scopeStack, docContext, processingContext.ancestorsSelectors);
 		if (!rootElements.length && includeAnalysis.hasNestedUnqueryablePseudoClass) {
 			rootElements = scopeStack.length ? Array.from(scopeStack[scopeStack.length - 1].rootElements) : getDefaultScopeRoots(docContext);
 		}
@@ -704,10 +705,11 @@ function analyzeScopeSelectors(selectors, defaultNamespace) {
 	return analysis;
 }
 
-function collectScopeRootElements(includeSelectors, scopeStack, docContext) {
+function collectScopeRootElements(includeSelectors, scopeStack, docContext, ancestorsSelectors) {
 	const roots = new Set();
 	includeSelectors.forEach(selectorInfo => {
-		const selectorText = sanitizeSelector(selectorInfo, docContext);
+		const nestedSelector = getNestedSelector(selectorInfo, ancestorsSelectors, docContext);
+		const selectorText = sanitizeSelector(nestedSelector === null ? selectorInfo : nestedSelector, docContext);
 		const matchedNodes = scopeStack.length
 			? matchElementsInScope(getScopedSelectorText(selectorText, docContext), scopeStack)
 			: querySelectorAll(docContext.doc, selectorText);
