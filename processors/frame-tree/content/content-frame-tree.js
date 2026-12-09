@@ -33,6 +33,7 @@ import {
 	serialize,
 	postProcessDoc,
 	getShadowRoot,
+	testInvokedElement,
 	initUserScriptHandler
 } from "./../../../core/helper.js";
 
@@ -45,7 +46,8 @@ const helper = {
 	preProcessDoc,
 	serialize,
 	postProcessDoc,
-	getShadowRoot
+	getShadowRoot,
+	testInvokedElement
 };
 
 const FRAMES_CSS_SELECTOR = "iframe, frame, object[type=\"text/html\"][data]";
@@ -71,11 +73,13 @@ const FRAME_OPTION_NAMES = [
 	"loadDeferredContentDispatchScrollEvent",
 	"loadDeferredContentBlockCookies",
 	"loadDeferredContentBlockStorage",
-	"loadDeferredContentKeepEmulatedScreenSize"
+	"loadDeferredContentKeepEmulatedScreenSize",
+	"removeUnusedGlyphs"
 ];
 const TARGET_ORIGIN = "*";
 const TIMEOUT_INIT_REQUEST_MESSAGE = 2000;
 const TIMEOUT_FRAME_MESSAGE = 13000;
+const KEPT_CONTENT_SELECTOR = "details";
 const TIMEOUT_TYPES = ["requestTimeouts", "responseTimeouts", "frameTimeouts"];
 const TIMEOUT_INIT_RESPONSE_MESSAGE = 10000;
 const TOP_WINDOW_ID = "0";
@@ -211,7 +215,11 @@ function getNewSessionId() {
 }
 
 function getFrameOptions(options) {
-	return JSON.parse(JSON.stringify(options, FRAME_OPTION_NAMES));
+	const frameOptions = JSON.parse(JSON.stringify(options, FRAME_OPTION_NAMES));
+	if (options.applyPrintStylesheets) {
+		frameOptions.removeHiddenElements = false;
+	}
+	return frameOptions;
 }
 
 async function getOptions(sessionId) {
@@ -598,12 +606,21 @@ function getFrames(document) {
 // their index in the list, which is what the cleanup numbers them by
 function markHiddenFrames(frameElements, options) {
 	frameElements.forEach(frameElement => {
-		if (options.removeHiddenElements && testHiddenFrame(frameElement)) {
+		if (options.removeHiddenElements && testHiddenFrame(frameElement) && !testKeptFrame(frameElement)) {
 			frameElement.setAttribute(helper.HIDDEN_FRAME_ATTRIBUTE_NAME, "");
 		} else {
 			frameElement.removeAttribute(helper.HIDDEN_FRAME_ATTRIBUTE_NAME);
 		}
 	});
+}
+
+function testKeptFrame(frameElement) {
+	try {
+		return Boolean(frameElement.closest(KEPT_CONTENT_SELECTOR)) || helper.testInvokedElement(frameElement, frameElement.ownerDocument, {});
+		// eslint-disable-next-line no-unused-vars
+	} catch (error) {
+		return false;
+	}
 }
 
 function isHiddenFrame(frameElement) {
