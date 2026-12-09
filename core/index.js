@@ -151,6 +151,7 @@ const STAGES = [{
 	]
 }, {
 	sequential: [
+		{ option: "removeUnusedStyles", action: "removeUnusedCustomProperties" },
 		{ option: "removeAlternativeImages", action: "removeAlternativeImages" },
 		{ action: "replaceLostImages" },
 		{ action: "groupDuplicateFonts" },
@@ -2023,10 +2024,23 @@ class Processor {
 	}
 
 	removeUnusedStyles() {
-		const stats = util.minifyCSSRules(this.doc, this.stylesheets, this.styles, { keepCustomProperties: Boolean(this.options.worklets && this.options.worklets.length) });
+		const keepCustomProperties = Boolean(this.options.worklets && this.options.worklets.length);
+		this.customPropertiesDeferred = !keepCustomProperties && Array.from(this.doc.querySelectorAll("use")).some(element =>
+			SVG_REFERENCE_ATTRIBUTE_NAMES.some(attributeName => {
+				const value = element.getAttribute(attributeName);
+				return Boolean(value) && !value.startsWith("#");
+			}));
+		const stats = util.minifyCSSRules(this.doc, this.stylesheets, this.styles, { keepCustomProperties: keepCustomProperties || this.customPropertiesDeferred });
 		this.stats.set("processed", "CSS rules", stats.processed);
 		this.stats.set("discarded", "CSS rules", stats.discarded);
 		this.stats.set("discarded", "custom properties", stats.discardedCustomProperties);
+	}
+
+	removeUnusedCustomProperties() {
+		if (this.customPropertiesDeferred) {
+			const stats = util.removeUnusedCustomProperties(this.doc, this.stylesheets, this.styles);
+			this.stats.set("discarded", "custom properties", stats.discardedCustomProperties);
+		}
 	}
 
 	removeUnusedFonts() {

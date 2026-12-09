@@ -130,6 +130,7 @@ const UNDECLARED_LAYER_POSITION = Infinity;
 
 export {
 	process,
+	processCustomProperties,
 	isUnsupportedPropertyValue,
 	getValueValidity,
 	VALIDITY_VALID,
@@ -223,6 +224,12 @@ function process(doc, stylesheets, styles, options = {}) {
 	}
 	removeEmptyRules(stylesheets, docContext);
 	minifyShadowRootStylesheets(getShadowRootStylesheets(stylesheets), docContext);
+	return docContext.stats;
+}
+
+function processCustomProperties(doc, stylesheets, styles) {
+	const docContext = { doc, stats: { discardedCustomProperties: 0 } };
+	removeUnusedCustomProperties(stylesheets, styles, docContext);
 	return docContext.stats;
 }
 

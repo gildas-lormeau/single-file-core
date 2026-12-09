@@ -181,6 +181,9 @@ function getInstance(utilOptions) {
 		minifyCSSRules(doc, stylesheets, styles, options) {
 			return modules.cssRulesMinifier.process(doc, stylesheets, styles, options);
 		},
+		removeUnusedCustomProperties(doc, stylesheets, styles) {
+			return modules.cssRulesMinifier.processCustomProperties(doc, stylesheets, styles);
+		},
 		removeUnusedFonts(doc, stylesheets, styles, options) {
 			return modules.fontsMinifier.process(doc, stylesheets, styles, options);
 		},
