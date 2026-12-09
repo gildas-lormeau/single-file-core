@@ -1084,7 +1084,7 @@ function getResourcesInfo(win, doc, element, options, data, elementHidden, compu
 		}
 	}
 	if (tagName == "INPUT") {
-		if (element.type != "password") {
+		if (element.type != "password" && (element.value !== "" || element.hasAttribute("value"))) {
 			element.setAttribute(INPUT_VALUE_ATTRIBUTE_NAME, element.value);
 			data.markedElements.push(element);
 		}
