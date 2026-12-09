@@ -75,6 +75,8 @@ const FRAME_OPTION_NAMES = [
 ];
 const TARGET_ORIGIN = "*";
 const TIMEOUT_INIT_REQUEST_MESSAGE = 2000;
+const TIMEOUT_FRAME_MESSAGE = 13000;
+const TIMEOUT_TYPES = ["requestTimeouts", "responseTimeouts", "frameTimeouts"];
 const TIMEOUT_INIT_RESPONSE_MESSAGE = 10000;
 const TOP_WINDOW_ID = "0";
 const WINDOW_ID_SEPARATOR = ".";
@@ -164,20 +166,21 @@ async function onMessage(event) {
 }
 
 function getAsync(options) {
-	const sessionId = getNewSessionId();
-	options = getFrameOptions(options);
-	return new Promise(resolve => {
+	return new Promise((resolve, reject) => {
+		const sessionId = getNewSessionId();
+		options = getFrameOptions(options);
 		sessions.set(sessionId, {
 			frames: [],
 			requestTimeouts: {},
 			responseTimeouts: {},
+			frameTimeouts: {},
 			options,
 			resolve: frames => {
 				frames.sessionId = sessionId;
 				resolve(frames);
 			}
 		});
-		initRequestAsync({ windowId, sessionId, options });
+		initRequestAsync({ windowId, sessionId, options }).catch(reject);
 	});
 }
 
@@ -197,6 +200,7 @@ function getSync(options) {
 }
 
 function cleanup(sessionId) {
+	clearFrameTimeouts(sessionId);
 	sessions.delete(sessionId);
 	cleanupRequest({ windowId, sessionId, options: { sessionId } });
 }
@@ -249,6 +253,10 @@ function cleanupRequest(message) {
 	if (!globalThis._singleFile_cleaningUp) {
 		globalThis._singleFile_cleaningUp = true;
 		const sessionId = message.sessionId;
+		if (!TOP_WINDOW) {
+			clearFrameTimeouts(sessionId);
+			sessions.delete(sessionId);
+		}
 		cleanupFrames(getFrames(document), message.windowId, sessionId);
 	}
 }
@@ -265,6 +273,7 @@ function initResponse(message) {
 			if (!frameData) {
 				frameData = { windowId: messageFrameData.windowId };
 				windowData.frames.push(frameData);
+				createFrameTimeout(message.sessionId, frameData.windowId);
 			}
 			if (!frameData.processed) {
 				frameData.content = messageFrameData.content;
@@ -286,6 +295,9 @@ function initResponse(message) {
 				frameData.scrolling = messageFrameData.scrolling;
 				frameData.adoptedStyleSheets = messageFrameData.adoptedStyleSheets;
 				frameData.manifestData = messageFrameData.manifestData;
+				if (frameData.processed) {
+					clearFrameTimeout("frameTimeouts", message.sessionId, frameData.windowId);
+				}
 			}
 		});
 		const remainingFrames = windowData.frames.filter(frameData => !frameData.processed).length;
@@ -409,6 +421,24 @@ function clearFrameTimeout(type, sessionId, windowId) {
 			globalThis.clearTimeout(timeout);
 			delete session[type][windowId];
 		}
+	}
+}
+
+function createFrameTimeout(sessionId, windowId) {
+	const session = sessions.get(sessionId);
+	if (session && session.frameTimeouts && session.resolve) {
+		session.frameTimeouts[windowId] = globalThis.setTimeout(() => initResponse({ frames: [{ windowId, processed: true }], sessionId }), TIMEOUT_FRAME_MESSAGE);
+	}
+}
+
+function clearFrameTimeouts(sessionId) {
+	const session = sessions.get(sessionId);
+	if (session) {
+		TIMEOUT_TYPES.forEach(type => {
+			if (session[type]) {
+				Object.keys(session[type]).forEach(windowId => clearFrameTimeout(type, sessionId, windowId));
+			}
+		});
 	}
 }
 
