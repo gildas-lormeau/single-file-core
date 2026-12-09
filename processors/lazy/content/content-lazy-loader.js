@@ -44,12 +44,13 @@ const MutationObserver = globalThis.MutationObserver;
 const timeouts = new Map();
 
 let idleTimeoutCalls;
+let lastTimeoutId = 0;
 
 if (browser && browser.runtime && browser.runtime.onMessage && browser.runtime.onMessage.addListener) {
 	browser.runtime.onMessage.addListener(message => {
 		if (message.method == "singlefile.lazyTimeout.onTimeout") {
 			const timeoutData = timeouts.get(message.type);
-			if (timeoutData) {
+			if (timeoutData && (message.id === undefined || message.id === timeoutData.id)) {
 				timeouts.delete(message.type);
 				try {
 					timeoutData.callback();
@@ -142,12 +143,17 @@ function triggerLazyLoading(options) {
 				}
 			}
 		});
-		await setIdleTimeout(options.loadDeferredContentMaxIdleTime * 2);
-		await deferForceLazyLoadEnd(observer, options, cleanupAndResolve);
-		observer.observe(document, { subtree: true, childList: true, attributes: true });
-		document.addEventListener(hooksFrames.LOAD_IMAGE_EVENT, onImageLoadEvent);
-		document.addEventListener(hooksFrames.IMAGE_LOADED_EVENT, onImageLoadedEvent);
-		hooksFrames.loadDeferredContentStart(options);
+		try {
+			await setIdleTimeout(options.loadDeferredContentMaxIdleTime * 2);
+			await deferForceLazyLoadEnd(observer, options, cleanupAndResolve);
+			observer.observe(document, { subtree: true, childList: true, attributes: true });
+			document.addEventListener(hooksFrames.LOAD_IMAGE_EVENT, onImageLoadEvent);
+			document.addEventListener(hooksFrames.IMAGE_LOADED_EVENT, onImageLoadedEvent);
+			hooksFrames.loadDeferredContentStart(options);
+			// eslint-disable-next-line no-unused-vars
+		} catch (error) {
+			cleanupAndResolve();
+		}
 
 		async function setIdleTimeout(delay) {
 			await setAsyncTimeout("idleTimeout", async () => {
@@ -220,10 +226,11 @@ async function lazyLoadEnd(observer, options, resolve) {
 async function setAsyncTimeout(type, callback, delay) {
 	if (browser && browser.runtime && browser.runtime.sendMessage) {
 		if (!timeouts.get(type) || !timeouts.get(type).pending) {
-			const timeoutData = { callback, pending: true };
+			lastTimeoutId++;
+			const timeoutData = { callback, pending: true, id: lastTimeoutId };
 			timeouts.set(type, timeoutData);
 			try {
-				await browser.runtime.sendMessage({ method: "singlefile.lazyTimeout.setTimeout", type, delay });
+				await browser.runtime.sendMessage({ method: "singlefile.lazyTimeout.setTimeout", type, delay, id: timeoutData.id });
 				// eslint-disable-next-line no-unused-vars
 			} catch (error) {
 				setRegularTimeout(type, callback, delay);
@@ -245,6 +252,10 @@ function setRegularTimeout(type, callback, delay) {
 
 async function clearAsyncTimeout(type) {
 	if (browser && browser.runtime && browser.runtime.sendMessage) {
+		const timeoutData = timeouts.get(type);
+		if (timeoutData && timeoutData.callback) {
+			timeouts.delete(type);
+		}
 		try {
 			await browser.runtime.sendMessage({ method: "singlefile.lazyTimeout.clearTimeout", type });
 			// eslint-disable-next-line no-unused-vars
