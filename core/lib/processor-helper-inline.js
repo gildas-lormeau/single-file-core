@@ -217,7 +217,7 @@ function getProcessorHelperClass(utilInstance) {
 					if (stylesheetInfo.mediaText) {
 						element.media = stylesheetInfo.mediaText;
 					}
-				} else {
+				} else if (this.testStylesheetElement(element)) {
 					element.remove();
 				}
 			});

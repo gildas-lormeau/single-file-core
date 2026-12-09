@@ -1761,7 +1761,7 @@ class Processor {
 		const styleElementGroups = new Map();
 		this.options.inlineStylesheets = new Map();
 		this.options.inlineStylesheetsRefs = new Map();
-		this.doc.querySelectorAll("style").forEach(styleElement => {
+		Array.from(this.doc.querySelectorAll("style")).filter(element => this.processorHelper.testStylesheetElement(element)).forEach(styleElement => {
 			const content = styleElement.textContent;
 			if (content) {
 				const shadowRootElement = styleElement.closest("[" + SHADOWROOT_ATTRIBUTE_NAME + "]");
@@ -1788,7 +1788,7 @@ class Processor {
 			});
 			indexContent++;
 		});
-		const stylesheetElements = Array.from(this.doc.querySelectorAll("style, link[rel*=stylesheet]:not([disabled])"));
+		const stylesheetElements = Array.from(this.doc.querySelectorAll("style, link[rel*=stylesheet]:not([disabled])")).filter(element => this.processorHelper.testStylesheetElement(element));
 		await Promise.all(stylesheetElements.map(async element => {
 			const options = Object.assign({}, this.options, { charset: this.charset });
 			let mediaText;

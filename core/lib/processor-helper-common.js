@@ -70,6 +70,8 @@ const LINKED_IMAGES_CSP_SOURCES = " http: https:";
 const BASE64_DATA_URI_MARKER = ";base64,";
 const PNG_CONTENT_TYPE = "image/png";
 const SCRIPT_TAG_NAME = "script";
+const STYLE_TAG_NAME = "style";
+const CSS_CONTENT_TYPE = "text/css";
 const EVENT_ATTRIBUTE_NAME_PREFIX = "on";
 const JAVASCRIPT_URI_PROTOCOL = "javascript:";
 const DISABLED_SCRIPT_URI = "javascript:void(0)";
@@ -447,6 +449,11 @@ class ProcessorHelperCommon {
 				}
 			});
 		}
+	}
+
+	testStylesheetElement(element) {
+		const type = (element.getAttribute("type") || "").toLowerCase();
+		return !type || (element.localName == STYLE_TAG_NAME ? type : type.split(";")[0].trim()) == CSS_CONTENT_TYPE;
 	}
 
 	replacePseudoClassDefined(stylesheet) {
