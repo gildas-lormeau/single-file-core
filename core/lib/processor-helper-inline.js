@@ -67,6 +67,7 @@ let util;
 import {
 	getProcessorHelperCommonClass,
 	FRAGMENT_URL_PREFIX,
+	removeIgnoredImports,
 	getUpdatedResourceContent,
 	normalizeURL,
 	matchCharsetEquals,
@@ -246,8 +247,9 @@ function getProcessorHelperClass(utilInstance) {
 			});
 		}
 
-		async resolveImportURLs(stylesheet, baseURI, options, workStylesheet, importedStyleSheets = new Set(), stylesheetReferrer) {
+		async resolveImportURLs(stylesheet, baseURI, options, workStylesheet, importedStyleSheets = new Set(), stylesheetReferrer, importWrapperCount) {
 			let importFound;
+			removeIgnoredImports(stylesheet, importWrapperCount);
 			this.resolveStylesheetURLs(stylesheet, baseURI, workStylesheet, stylesheetReferrer, options.stylesheetReferrers);
 			const imports = getImportFunctions(stylesheet);
 			await Promise.all(imports.map(async node => {
@@ -293,7 +295,7 @@ function getProcessorHelperClass(utilInstance) {
 							const importedStylesheet = parseStylesheet(content.data);
 							const ancestorStyleSheets = new Set(importedStyleSheets);
 							ancestorStyleSheets.add(resourceURL);
-							await this.resolveImportURLs(importedStylesheet, resourceURL, options, workStylesheet, ancestorStyleSheets, { stylesheetURL: resourceURL, stylesheetReferrerPolicy: content.referrerPolicy });
+							await this.resolveImportURLs(importedStylesheet, resourceURL, options, workStylesheet, ancestorStyleSheets, { stylesheetURL: resourceURL, stylesheetReferrerPolicy: content.referrerPolicy }, importWrapperCount);
 							for (let keyName of Object.keys(importedStylesheet)) {
 								node[keyName] = importedStylesheet[keyName];
 							}

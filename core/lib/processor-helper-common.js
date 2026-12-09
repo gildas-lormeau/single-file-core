@@ -74,6 +74,11 @@ const EVENT_ATTRIBUTE_NAME_PREFIX = "on";
 const JAVASCRIPT_URI_PROTOCOL = "javascript:";
 const DISABLED_SCRIPT_URI = "javascript:void(0)";
 const SCRIPT_URI_ATTRIBUTE_NAMES = ["href", "src", "action", "formaction", "data"];
+const IMPORT_RULE_NAME = "import";
+const LAYER_RULE_NAME = "layer";
+const RULE_NAMES_ENDING_IMPORTS = ["namespace", "media", "supports", "font-face", "keyframes", "page", "layer", "container", "property", "counter-style", "font-feature-values", "font-palette-values", "scope", "starting-style", "position-try", "view-transition"];
+const SELECTOR_SUPPORTS_PREFIX = "selector(";
+const SELECTOR_SUPPORTS_SUFFIX = ")";
 const FRAGMENT_URL_PREFIX = "#";
 const DEFINED_PSEUDO_CLASS_NAME = "defined";
 const DEFINED_PSEUDO_CLASS_REPLACEMENT = ":not([data-single-file-undefined])";
@@ -106,6 +111,7 @@ let util, cssTree;
 export {
 	FRAGMENT_URL_PREFIX,
 	getProcessorHelperCommonClass,
+	removeIgnoredImports,
 	getUpdatedResourceContent,
 	normalizeURL,
 	matchCharsetEquals,
@@ -962,6 +968,65 @@ function parseFontSource(source) {
 	} catch (error) {
 		// ignored
 	}
+}
+
+function removeIgnoredImports(stylesheet, wrapperCount = 0) {
+	let rules = stylesheet.children;
+	for (let indexWrapper = 0; rules && indexWrapper < wrapperCount; indexWrapper++) {
+		const wrapper = rules.first;
+		rules = wrapper && wrapper.block && wrapper.block.children;
+	}
+	if (rules) {
+		const precedingRules = [];
+		let importAllowed = true, importFound = false;
+		rules.forEach((node, item, list) => {
+			if (node.type == "Atrule") {
+				const name = node.name.toLowerCase();
+				if (name == IMPORT_RULE_NAME) {
+					importAllowed = importAllowed && !precedingRules.some(testValidRule);
+					precedingRules.length = 0;
+					if (importAllowed) {
+						importFound = true;
+					} else {
+						list.remove(item);
+					}
+				} else if (name == LAYER_RULE_NAME && !node.block) {
+					importAllowed = importAllowed && !importFound;
+				} else if (RULE_NAMES_ENDING_IMPORTS.includes(name)) {
+					importAllowed = false;
+				}
+			} else if (node.type == "Rule" && importAllowed) {
+				precedingRules.push(node);
+			}
+			if (node.block) {
+				cssTree.walk(node.block, {
+					visit: "Atrule",
+					enter(nestedNode, nestedItem, nestedList) {
+						if (nestedNode.name.toLowerCase() == IMPORT_RULE_NAME) {
+							nestedList.remove(nestedItem);
+						}
+					}
+				});
+			}
+		});
+	}
+}
+
+function testValidRule(rule) {
+	if (!rule.prelude || !rule.prelude.children) {
+		return false;
+	}
+	if (!globalThis.CSS || !globalThis.CSS.supports) {
+		return true;
+	}
+	return rule.prelude.children.toArray().every(selector => {
+		try {
+			return globalThis.CSS.supports(SELECTOR_SUPPORTS_PREFIX + cssTree.generate(selector) + SELECTOR_SUPPORTS_SUFFIX);
+			// eslint-disable-next-line no-unused-vars
+		} catch (error) {
+			return true;
+		}
+	});
 }
 
 function getImportFunctions(declarationList) {
