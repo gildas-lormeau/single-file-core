@@ -66,6 +66,7 @@ let util;
 
 import {
 	getProcessorHelperCommonClass,
+	FRAGMENT_URL_PREFIX,
 	getUpdatedResourceContent,
 	normalizeURL,
 	matchCharsetEquals,
@@ -414,7 +415,7 @@ function getProcessorHelperClass(utilInstance) {
 							}
 						}
 					}
-				} else if (!isLinkedImageURL(normalizeURL(originalResourceURL), options)) {
+				} else if (!originalResourceURL.startsWith(FRAGMENT_URL_PREFIX) && !isLinkedImageURL(normalizeURL(originalResourceURL), options)) {
 					urlNode.value = util.EMPTY_RESOURCE;
 				}
 			}));

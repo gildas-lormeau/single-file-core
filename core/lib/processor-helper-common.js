@@ -74,6 +74,7 @@ const EVENT_ATTRIBUTE_NAME_PREFIX = "on";
 const JAVASCRIPT_URI_PROTOCOL = "javascript:";
 const DISABLED_SCRIPT_URI = "javascript:void(0)";
 const SCRIPT_URI_ATTRIBUTE_NAMES = ["href", "src", "action", "formaction", "data"];
+const FRAGMENT_URL_PREFIX = "#";
 const DEFINED_PSEUDO_CLASS_NAME = "defined";
 const DEFINED_PSEUDO_CLASS_REPLACEMENT = ":not([data-single-file-undefined])";
 const JPEG_CONTENT_TYPE = "image/jpeg";
@@ -103,6 +104,7 @@ const CSS_UNMATCHED_BLOCK_END = "]";
 let util, cssTree;
 
 export {
+	FRAGMENT_URL_PREFIX,
 	getProcessorHelperCommonClass,
 	getUpdatedResourceContent,
 	normalizeURL,
