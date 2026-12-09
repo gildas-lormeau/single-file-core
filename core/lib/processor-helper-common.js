@@ -58,6 +58,7 @@ const REGEXP_FONT_FORMAT_SUPPORTS = /^(\S+)\s+supports\s+(.+)$/;
 const REGEXP_FONT_SRC = /(.*?)\s*,?$/;
 const MEDIA_ALL = "all";
 const Blob = globalThis.Blob;
+const URL = globalThis.URL;
 const atob = globalThis.atob;
 const TextDecoder = globalThis.TextDecoder;
 const Uint8Array = globalThis.Uint8Array;
@@ -68,6 +69,11 @@ const UNLINKED_IMAGE_TAG_NAMES = ["OBJECT", "EMBED"];
 const LINKED_IMAGES_CSP_SOURCES = " http: https:";
 const BASE64_DATA_URI_MARKER = ";base64,";
 const PNG_CONTENT_TYPE = "image/png";
+const SCRIPT_TAG_NAME = "script";
+const EVENT_ATTRIBUTE_NAME_PREFIX = "on";
+const JAVASCRIPT_URI_PROTOCOL = "javascript:";
+const DISABLED_SCRIPT_URI = "javascript:void(0)";
+const SCRIPT_URI_ATTRIBUTE_NAMES = ["href", "src", "action", "formaction", "data"];
 const DEFINED_PSEUDO_CLASS_NAME = "defined";
 const DEFINED_PSEUDO_CLASS_REPLACEMENT = ":not([data-single-file-undefined])";
 const JPEG_CONTENT_TYPE = "image/jpeg";
@@ -199,13 +205,13 @@ class ProcessorHelperCommon {
 							const svgDoc = util.parseSVGContent(response.content);
 							if (hashMatch && hashMatch[0]) {
 								const fragmentElement = getFragmentElement(svgDoc, hashMatch[0]);
-								if (fragmentElement) {
+								if (fragmentElement && removeScripts(fragmentElement)) {
 									resourceElement.setAttribute(attributeName, hashMatch[0]);
 									insertReferencedElement(doc, resourceElement, fragmentElement);
 								}
 							} else {
 								const rootElement = svgDoc.documentElement;
-								if (rootElement && rootElement.localName == "svg") {
+								if (rootElement && rootElement.localName == "svg" && removeScripts(rootElement)) {
 									const id = getUnusedId(doc, svgDoc);
 									rootElement.setAttribute("id", id);
 									resourceElement.setAttribute(attributeName, "#" + id);
@@ -1076,6 +1082,36 @@ function testPseudoElementPrecedes(item) {
 		previousItem = previousItem.prev;
 	}
 	return false;
+}
+
+function removeScripts(rootElement) {
+	if (rootElement.localName == SCRIPT_TAG_NAME) {
+		return false;
+	}
+	[rootElement, ...rootElement.querySelectorAll("*")].forEach(element => {
+		if (element.localName == SCRIPT_TAG_NAME) {
+			element.remove();
+		} else {
+			Array.from(element.attributes).forEach(attribute => {
+				const localName = attribute.localName || attribute.name;
+				const attributeName = localName.toLowerCase();
+				if (attributeName.startsWith(EVENT_ATTRIBUTE_NAME_PREFIX)) {
+					element.removeAttributeNS(attribute.namespaceURI, localName);
+				} else if (SCRIPT_URI_ATTRIBUTE_NAMES.includes(attributeName) && testScriptURI(attribute.value)) {
+					element.setAttributeNS(attribute.namespaceURI, attribute.name, DISABLED_SCRIPT_URI);
+				}
+			});
+		}
+	});
+	return true;
+}
+
+function testScriptURI(value) {
+	try {
+		return new URL(value).protocol == JAVASCRIPT_URI_PROTOCOL;
+	} catch {
+		return false;
+	}
 }
 
 function insertReferencedElement(doc, resourceElement, element) {

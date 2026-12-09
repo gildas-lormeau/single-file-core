@@ -511,6 +511,9 @@ const SLOT_NAME_PREFIX = "single-file-slot-";
 const UNASSIGNED_SLOT_NAME = SLOT_NAME_PREFIX + "unassigned";
 const SLOT_NAME_SEPARATOR = "-";
 const SCRIPT_OPTIONS = "data-single-file-options";
+const PAGE_OPTIONS_SELECTOR = "script[type=\"application/json\"][" + SCRIPT_OPTIONS + "]";
+const JSON_ESCAPED_CHARACTER = /</g;
+const JSON_CHARACTER_ESCAPE = "\\u003c";
 const PAGE_FILENAME_OPTION_NAMES = [
 	"saveUrl",
 	"saveDate",
@@ -907,13 +910,13 @@ class Processor {
 					delete options.saveDate;
 					delete options.visitDate;
 				}
-				optionsElement.textContent = JSON.stringify(options);
+				optionsElement.textContent = stringifyPageOptions(options);
 			}
 		} else {
 			const optionsElement = this.doc.createElement("script");
 			optionsElement.type = "application/json";
 			optionsElement.setAttribute(SCRIPT_OPTIONS, "");
-			optionsElement.textContent = JSON.stringify({
+			optionsElement.textContent = stringifyPageOptions({
 				saveUrl: this.options.saveUrl,
 				saveDate: this.options.removeSavedDate ? undefined : this.options.saveDate.getTime(),
 				visitDate: this.options.removeSavedDate ? undefined : (this.options.visitDate || this.options.saveDate).getTime(),
@@ -1280,7 +1283,7 @@ class Processor {
 				}
 			});
 		});
-		const scriptElements = this.doc.querySelectorAll("script:not([type=\"application/ld+json\"]):not([" + SCRIPT_OPTIONS + "])");
+		const scriptElements = Array.from(this.doc.querySelectorAll("script:not([type=\"application/ld+json\"])")).filter(element => !element.matches(PAGE_OPTIONS_SELECTOR));
 		this.stats.set("discarded", "scripts", scriptElements.length);
 		this.stats.set("processed", "scripts", scriptElements.length);
 		scriptElements.forEach(element => removeElement(element));
@@ -2514,6 +2517,10 @@ function getParentTrackId(trackId) {
 function getPageDate(value, defaultDate) {
 	const date = new Date(value);
 	return value === undefined || isNaN(date.getTime()) ? defaultDate : date;
+}
+
+function stringifyPageOptions(options) {
+	return JSON.stringify(options).replace(JSON_ESCAPED_CHARACTER, JSON_CHARACTER_ESCAPE);
 }
 
 function parsePageOptions(optionsElement) {
