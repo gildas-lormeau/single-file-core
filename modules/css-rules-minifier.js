@@ -120,8 +120,10 @@ const SIBLING_DEPENDENT_PSEUDO_CLASS_NAMES = new Set([
 const CSS_IMPORTANCE_NOT_IMPORTANT = 0;
 const CSS_IMPORTANCE_IMPORTANT = 1;
 const FIRST_PRINTABLE_CHARACTER = " ";
+const ANY_NAMESPACE_PREFIX = "*";
 const IMPORTANT_KEYWORD = "important";
 const SCOPE_AT_RULE_NAME = "scope";
+const SCOPE_ANCHOR = ":where(:scope)";
 const ANONYMOUS_LAYER_PREFIX = "\u0000";
 const UNCERTAIN_LAYER_ORDER = null;
 const UNDECLARED_LAYER_POSITION = Infinity;
@@ -420,7 +422,8 @@ function minifyRules(stylesheets, docContext) {
 					scopeStack: [],
 					conditionalStack: getTopConditionalStack(stylesheetInfo),
 					ownerElement: getStylesheetOwnerElement(key),
-					hasDefaultNamespace: hasDefaultNamespace(stylesheetInfo.stylesheet.children)
+					hasDefaultNamespace: hasDefaultNamespace(stylesheetInfo.stylesheet.children),
+					namespacePrefixes: getNamespacePrefixes(stylesheetInfo.stylesheet.children)
 				}, docContext);
 			}
 		}
@@ -761,6 +764,31 @@ function hasDefaultNamespace(cssRules) {
 	return false;
 }
 
+function getNamespacePrefixes(cssRules) {
+	const prefixes = new Set();
+	for (let cssRule = cssRules.head; cssRule; cssRule = cssRule.next) {
+		const ruleData = cssRule.data;
+		if (ruleData.type === AT_RULE_TYPE && ruleData.name && decodeName(ruleData.name) === NAMESPACE_AT_RULE_NAME) {
+			const prelude = ruleData.prelude && ruleData.prelude.children && ruleData.prelude.children.head;
+			if (prelude && prelude.data.type === IDENTIFIER_TYPE && prelude.next) {
+				prefixes.add(decodeIdentifier(prelude.data.name));
+			}
+		}
+	}
+	return prefixes;
+}
+
+function hasUndeclaredNamespacePrefix(prelude, namespacePrefixes) {
+	return Boolean(namespacePrefixes) && Boolean(cssTree.find(prelude, node => {
+		const name = node.type === TYPE_SELECTOR_TYPE ? node.name : node.type === ATTRIBUTE_SELECTOR_TYPE && node.name && node.name.name;
+		if (typeof name == "string" && name.includes(NAMESPACE_SEPARATOR)) {
+			const prefix = name.substring(0, name.indexOf(NAMESPACE_SEPARATOR));
+			return Boolean(prefix) && prefix != ANY_NAMESPACE_PREFIX && !namespacePrefixes.has(decodeIdentifier(prefix));
+		}
+		return false;
+	}));
+}
+
 function getStylesheetOwnerElement(key) {
 	if (key && key.element) {
 		return key.element;
@@ -802,7 +830,7 @@ function minifyAtRule(ruleData, cssRule, stylesheets, processingContext, removed
 
 function minifyStylesheetRule(ruleData, cssRule, stylesheets, processingContext, removedRules, docContext) {
 	ruleData.order = docContext.rulesCounter++;
-	if (!isPreludeSupported(ruleData.prelude, docContext)) {
+	if (!isPreludeSupported(ruleData.prelude, docContext) || hasUndeclaredNamespacePrefix(ruleData.prelude, processingContext.namespacePrefixes)) {
 		return;
 	}
 	expandRawCssRules(ruleData);
@@ -1428,7 +1456,11 @@ function getNestingParentText(ancestorsSelectors, docContext) {
 		for (let parentSelector = prelude.children.head; parentSelector; parentSelector = parentSelector.next) {
 			if (!hasPseudoElement(parentSelector.data)) {
 				const parentText = getSelectorText(parentSelector.data, docContext);
-				selectorTexts.push(grandParentText === null ? parentText : nestSelectorText(parentText, grandParentText, docContext));
+				if (grandParentText === null) {
+					selectorTexts.push(parentSelector.data.children.head.data.type === COMBINATOR_NAME ? SCOPE_ANCHOR + parentText : parentText);
+				} else {
+					selectorTexts.push(nestSelectorText(parentText, grandParentText, docContext));
+				}
 			}
 		}
 		docContext.nestingParentTexts.set(prelude, selectorTexts.length ? IS_PSEUDO_CLASS_PREFIX + selectorTexts.join(PRELUDE_SEPARATOR) + IS_PSEUDO_CLASS_SUFFIX : NO_ELEMENT_SELECTOR);
