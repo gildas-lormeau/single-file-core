@@ -187,8 +187,9 @@ class ProcessorHelperCommon {
 		}
 	}
 
-	async processXLinks(resourceElements, doc, baseURI, options, batchRequest, attributeName) {
+	async processXLinks(resourceElements, doc, baseURI, options, batchRequest, referenceAttributeName) {
 		await Promise.all(Array.from(resourceElements).map(async resourceElement => {
+			let attributeName = referenceAttributeName;
 			let originalResourceURL = resourceElement.getAttribute(attributeName);
 			if (originalResourceURL == null) {
 				attributeName = "href";
