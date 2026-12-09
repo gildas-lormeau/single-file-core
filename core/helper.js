@@ -114,6 +114,11 @@ const REGEXP_GENERATED_CONTENT_IMAGE = /(url|image-set|-webkit-image-set|linear-
 const REGEXP_BACKSLASH = /\\/;
 const REGEXP_TEXT_TRANSFORM_SEPARATOR = /\s+/;
 const MARKER_SUFFIX = ". ";
+const BROWSER_LABEL_INPUT_TYPES = ["submit", "reset"];
+const REGEXP_COLLAPSIBLE_SPACE = /[\t\n\f\r]/;
+const ELLIPSIS_CHARACTERS = "\u2026.";
+const HYPHEN_CHARACTERS = "\u2010-";
+const SOFT_HYPHEN_CHARACTER = "\u00ad";
 const COUNTER_STYLE_CHARACTERS = {
 	"none": "",
 	"disc": "",
@@ -401,7 +406,7 @@ function preProcessDoc(doc, win, options) {
 			// ignored
 		}
 		elementsInfo = getElementsInfo(win, doc, doc.documentElement, options, undefined, undefined, undefined, getSelectedContent(doc, options));
-		if (options.removeUnusedFonts && doc.defaultView) {
+		if ((options.removeUnusedFonts || options.removeUnusedGlyphs) && doc.defaultView) {
 			getRootElementUsedFonts(win, doc.documentElement, elementsInfo);
 		}
 		if (options.moveStylesInHead) {
@@ -871,7 +876,7 @@ function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map
 							getUsedFont(getComputedStyle(win, element, "::placeholder"), data.usedFonts, data.usedFontsCharacters, { characters: element.getAttribute("placeholder") });
 						}
 						if (tagName == "INPUT" && element.type == "file") {
-							getUsedFont(getComputedStyle(win, element, "::file-selector-button"), data.usedFonts);
+							getUsedFont(getComputedStyle(win, element, "::file-selector-button"), data.usedFonts, data.usedFontsCharacters, { characters: "", unknown: true });
 						}
 					}
 				}
@@ -1146,8 +1151,14 @@ function addUsedFontCharacters(usedFontsCharacters, fontFamilyName, fontStyle, d
 function getElementCharacters(win, element, computedStyle) {
 	let characters = "";
 	const tagName = element.tagName && element.tagName.toUpperCase();
+	let unknown = false;
 	if (tagName == "INPUT" || tagName == "TEXTAREA" || tagName == "BUTTON") {
-		characters += (element.value || "") + (element.getAttribute("placeholder") || "");
+		const type = tagName == "INPUT" ? (element.type || "").toLowerCase() : "";
+		if (type != "password") {
+			characters += element.value || "";
+		}
+		characters += element.getAttribute("placeholder") || "";
+		unknown = type == "file" || (BROWSER_LABEL_INPUT_TYPES.includes(type) && !element.hasAttribute("value"));
 	}
 	if (element.childNodes) {
 		Array.from(element.childNodes).forEach(node => {
@@ -1160,7 +1171,38 @@ function getElementCharacters(win, element, computedStyle) {
 			}
 		});
 	}
-	return transformCharacters({ characters }, computedStyle, element);
+	characters += getGeneratedCharacters(characters, computedStyle);
+	return transformCharacters(unknown ? { characters, unknown } : { characters }, computedStyle, element);
+}
+
+function getGeneratedCharacters(characters, computedStyle) {
+	let generatedCharacters = "";
+	if (REGEXP_COLLAPSIBLE_SPACE.test(characters)) {
+		generatedCharacters += " ";
+	}
+	if (computedStyle) {
+		const textOverflow = computedStyle.getPropertyValue("text-overflow").trim();
+		const lineClamp = computedStyle.getPropertyValue("-webkit-line-clamp").trim();
+		if ((textOverflow && textOverflow != "clip") || (lineClamp && lineClamp != "none")) {
+			generatedCharacters += ELLIPSIS_CHARACTERS + getStringCharacters(textOverflow);
+		}
+		const hyphens = computedStyle.getPropertyValue("hyphens").trim();
+		if (hyphens == "auto" || (hyphens != "none" && characters.includes(SOFT_HYPHEN_CHARACTER))) {
+			generatedCharacters += HYPHEN_CHARACTERS + getStringCharacters(computedStyle.getPropertyValue("hyphenate-character"));
+		}
+	}
+	return generatedCharacters;
+}
+
+function getStringCharacters(value) {
+	let characters = "";
+	REGEXP_QUOTED_STRING.lastIndex = 0;
+	let match = REGEXP_QUOTED_STRING.exec(value);
+	while (match) {
+		characters += match[1] === undefined ? match[2] : match[1];
+		match = REGEXP_QUOTED_STRING.exec(value);
+	}
+	return characters;
 }
 
 function getMarkerCharacters(markerStyle, computedStyle, element) {
@@ -1187,13 +1229,21 @@ function getMarkerCharacters(markerStyle, computedStyle, element) {
 
 function transformCharacters(drawnCharacters, computedStyle, element) {
 	const textTransform = computedStyle && computedStyle.getPropertyValue("text-transform");
-	if (!textTransform || textTransform == "none" || !drawnCharacters.characters) {
+	const fontVariantCaps = computedStyle && computedStyle.getPropertyValue("font-variant-caps").trim();
+	const capitalsDrawn = Boolean(fontVariantCaps) && fontVariantCaps != "normal";
+	if (((!textTransform || textTransform == "none") && !capitalsDrawn) || !drawnCharacters.characters) {
 		return drawnCharacters;
 	}
 	const sourceCharacters = drawnCharacters.characters;
 	let characters = sourceCharacters, unknown = drawnCharacters.unknown;
 	const langElement = element && element.closest && element.closest("[lang]");
 	const lang = langElement && langElement.getAttribute("lang");
+	if (capitalsDrawn) {
+		characters += sourceCharacters.toUpperCase() + (lang ? sourceCharacters.toLocaleUpperCase(lang) : "");
+	}
+	if (!textTransform || textTransform == "none") {
+		return { characters, unknown };
+	}
 	textTransform.trim().split(REGEXP_TEXT_TRANSFORM_SEPARATOR).forEach(value => {
 		try {
 			if (value == "uppercase" || value == "capitalize") {
