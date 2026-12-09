@@ -62,7 +62,7 @@ for (const blockScripts of [true, false]) {
 	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
 	check("the inlined file brings no code" + label, content.includes("leak("), false);
 	check("nor a script element" + label, doc.querySelectorAll("script").length, 0);
-	check("control: the symbol is inlined with its content" + label, doc.querySelectorAll("#symbol > symbol#icon circle").length, 3);
+	check("control: the symbol is inlined with its content" + label, doc.querySelectorAll("#symbol > defs > symbol circle").length, 3);
 	check("control: an ordinary link of the file is kept" + label, content.includes("https://example.com/kept"), true);
 	check("control: the whole file is inlined" + label, doc.querySelectorAll("#whole > defs > svg > rect").length, 1);
 	check("a fragment that is a script is not inlined" + label, doc.querySelector("#script").children.length, 1);

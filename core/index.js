@@ -170,6 +170,7 @@ const STAGES = [{
 	sequential: [
 		{ action: "replaceStylesheets" },
 		{ action: "replaceStyleAttributes" },
+		{ action: "insertSVGFragmentStylesheets" },
 		{ action: "insertVariables" },
 		{ action: "removeEmptyMediaSources" },
 		{ action: "removeEmptyMediaAutoplay" },
@@ -409,15 +410,17 @@ class BatchRequest {
 			let resourceRequests = this.requests.get(requestKey);
 			if (this.cancelled) {
 				reject();
-			} else if (this.running && !resourceRequests) {
-				reject(new Error("Resource requested after the batch started: " + resourceURL));
 			} else {
+				const lateRequest = this.running && !resourceRequests;
 				if (!resourceRequests) {
 					resourceRequests = [];
 					this.requests.set(requestKey, resourceRequests);
 				}
 				const callbacks = { resolve, reject };
 				resourceRequests.push(callbacks);
+				if (lateRequest) {
+					this.processRequest(requestKey).catch(reject);
+				}
 				if (groupDuplicates) {
 					let duplicateRequests = this.duplicates.get(requestKey);
 					if (!duplicateRequests) {
@@ -436,57 +439,61 @@ class BatchRequest {
 
 	run(onloadListener, options) {
 		this.running = true;
-		const resourceURLs = [...this.requests.keys()];
-		let indexResource = 0;
-		const hostSlots = new Map();
+		this.onloadListener = onloadListener;
+		this.options = options;
+		this.indexResource = 0;
+		this.hostSlots = new Map();
+		return Promise.all([...this.requests.keys()].map(requestKey => this.processRequest(requestKey)));
+	}
+
+	async processRequest(requestKey) {
+		const options = this.options;
 		const maxParallelRequests = options.maxParallelRequestsPerHost === undefined ? DEFAULT_MAX_PARALLEL_REQUESTS_PER_HOST : options.maxParallelRequestsPerHost;
-		return Promise.all(resourceURLs.map(async requestKey => {
-			const [resourceURL, asBinary, expectedType, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy] = JSON.parse(requestKey);
-			const resourceRequests = this.requests.get(requestKey);
+		const [resourceURL, asBinary, expectedType, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy] = JSON.parse(requestKey);
+		const resourceRequests = this.requests.get(requestKey);
+		try {
+			const currentIndexResource = this.indexResource;
+			this.indexResource = this.indexResource + 1;
+			const release = await acquireHostSlot(this.hostSlots, resourceURL, maxParallelRequests);
+			let content;
 			try {
-				const currentIndexResource = indexResource;
-				indexResource = indexResource + 1;
-				const release = await acquireHostSlot(hostSlots, resourceURL, maxParallelRequests);
-				let content;
-				try {
-					content = await util.getContent(resourceURL, {
-						asBinary,
-						inline: !options.compressContent,
-						expectedType,
-						contentType,
-						maxResourceSize: options.maxResourceSize,
-						maxResourceSizeEnabled: options.maxResourceSizeEnabled,
-						frameId: options.windowId,
-						resourceReferrer: options.resourceReferrer,
-						referrerPolicy,
-						stylesheetURL,
-						stylesheetReferrerPolicy,
-						baseURI,
-						blockMixedContent,
-						acceptHeaders: options.acceptHeaders,
-						networkTimeout: options.networkTimeout,
-						manifestEntries: options.manifestEntries
-					});
-				} finally {
-					release();
-				}
-				if (content.manifestEntry) {
-					content.manifestEntry.references = resourceRequests.length;
-				}
-				if (!this.cancelled) {
-					const extension = util.getContentTypeExtension(content.contentType) || util.getFilenameExtension(resourceURL, options.filenameReplacedCharacters, options.filenameReplacementCharacter, options.filenameReplacementCharacters);
-					resourceRequests.forEach(callbacks => {
-						const duplicateCallbacks = this.duplicates.get(requestKey);
-						const duplicate = duplicateCallbacks && duplicateCallbacks.length > 1 && duplicateCallbacks.includes(callbacks);
-						callbacks.resolve({ content: content.data, indexResource: currentIndexResource, duplicate, contentType: content.contentType, extension });
-					});
-				}
-			} catch (error) {
-				resourceRequests.forEach(resourceRequest => resourceRequest.reject(error));
+				content = await util.getContent(resourceURL, {
+					asBinary,
+					inline: !options.compressContent,
+					expectedType,
+					contentType,
+					maxResourceSize: options.maxResourceSize,
+					maxResourceSizeEnabled: options.maxResourceSizeEnabled,
+					frameId: options.windowId,
+					resourceReferrer: options.resourceReferrer,
+					referrerPolicy,
+					stylesheetURL,
+					stylesheetReferrerPolicy,
+					baseURI,
+					blockMixedContent,
+					acceptHeaders: options.acceptHeaders,
+					networkTimeout: options.networkTimeout,
+					manifestEntries: options.manifestEntries
+				});
+			} finally {
+				release();
 			}
-			this.requests.delete(requestKey);
-			await onloadListener({ url: resourceURL });
-		}));
+			if (content.manifestEntry) {
+				content.manifestEntry.references = resourceRequests.length;
+			}
+			if (!this.cancelled) {
+				const extension = util.getContentTypeExtension(content.contentType) || util.getFilenameExtension(resourceURL, options.filenameReplacedCharacters, options.filenameReplacementCharacter, options.filenameReplacementCharacters);
+				resourceRequests.forEach(callbacks => {
+					const duplicateCallbacks = this.duplicates.get(requestKey);
+					const duplicate = duplicateCallbacks && duplicateCallbacks.length > 1 && duplicateCallbacks.includes(callbacks);
+					callbacks.resolve({ content: content.data, indexResource: currentIndexResource, duplicate, contentType: content.contentType, extension });
+				});
+			}
+		} catch (error) {
+			resourceRequests.forEach(resourceRequest => resourceRequest.reject(error));
+		}
+		this.requests.delete(requestKey);
+		await this.onloadListener({ url: resourceURL });
 	}
 
 	cancel() {
@@ -2192,6 +2199,10 @@ class Processor {
 		this.processorHelper.replaceStylesheets(this.doc, this.stylesheets, this.options, this.resources);
 		delete this.options.inlineStylesheetsRefs;
 		delete this.options.inlineStylesheets;
+	}
+
+	insertSVGFragmentStylesheets() {
+		this.processorHelper.insertSVGFragmentStylesheets(this.doc);
 	}
 
 	replaceStyleAttributes() {

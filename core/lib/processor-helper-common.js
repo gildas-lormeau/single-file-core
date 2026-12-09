@@ -103,6 +103,8 @@ const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/";
 const SVG_ROOT_ID_PREFIX = "sf-svg-";
 const SVG_VIEW_HASH_PREFIX = "#svgView(";
+const SVG_REFERENCE_ATTRIBUTE_NAMES = ["href", "xlink:href"];
+const SVG_UNSCOPED_AT_RULE_NAMES = ["keyframes", "-webkit-keyframes", "font-face", "font-feature-values", "counter-style", "property", "page"];
 const TARGET_PSEUDO_CLASS = ":target";
 const XML_DECLARATION_MAX_LENGTH = 256;
 const CSS_ESCAPE_CHARACTER = "\\";
@@ -113,6 +115,9 @@ const CSS_BLOCK_END = "}";
 const CSS_STATEMENT_END = ";";
 const CSS_EMPTY_BLOCK = "{}";
 const CSS_UNMATCHED_BLOCK_END = "]";
+
+const inlinedSVGFragments = new WeakMap();
+const svgFragmentStylesheets = new WeakMap();
 
 let util, cssTree;
 
@@ -168,8 +173,8 @@ class ProcessorHelperCommon {
 			this.processAttribute(doc, doc.querySelectorAll(selector), attributeName, baseURI, options, "image", resources, removeElementIfMissing, batchRequest, styles, processDuplicates)
 		);
 		resourcePromises = resourcePromises.concat([
-			this.processXLinks(doc.querySelectorAll("use"), doc, baseURI, options, batchRequest, "xlink:href"),
-			this.processXLinks(doc.querySelectorAll("use"), doc, baseURI, options, batchRequest, "href"),
+			this.processXLinks(doc.querySelectorAll("use"), doc, baseURI, options, resources, styles, batchRequest, "xlink:href"),
+			this.processXLinks(doc.querySelectorAll("use"), doc, baseURI, options, resources, styles, batchRequest, "href"),
 			this.processSrcset(doc.querySelectorAll("img[srcset], source[srcset]"), baseURI, options, resources, batchRequest, displayedSrcsetElements)
 		]);
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll("object[data*=\".pdf\"]"), "data", baseURI, options, null, resources, false, batchRequest, styles));
@@ -192,7 +197,18 @@ class ProcessorHelperCommon {
 		}
 	}
 
-	async processXLinks(resourceElements, doc, baseURI, options, batchRequest, referenceAttributeName) {
+	insertSVGFragmentStylesheets(doc) {
+		(svgFragmentStylesheets.get(doc) || []).forEach(({ defsElement, stylesheetContent }) => {
+			if (defsElement.parentElement) {
+				const styleElement = doc.createElementNS(SVG_NAMESPACE, "style");
+				styleElement.textContent = stylesheetContent;
+				defsElement.insertBefore(styleElement, defsElement.firstChild);
+			}
+		});
+		svgFragmentStylesheets.delete(doc);
+	}
+
+	async processXLinks(resourceElements, doc, baseURI, options, resources, styles, batchRequest, referenceAttributeName) {
 		await Promise.all(Array.from(resourceElements).map(async resourceElement => {
 			let attributeName = referenceAttributeName;
 			let originalResourceURL = resourceElement.getAttribute(attributeName);
@@ -218,22 +234,34 @@ class ProcessorHelperCommon {
 						if (originalResourceURL.startsWith(baseURI + "#")) {
 							resourceElement.setAttribute(attributeName, hashMatch[0]);
 						} else {
-							const response = await batchRequest.addURL(resourceURL, { expectedType: "image" });
-							const svgDoc = util.parseSVGContent(response.content);
-							if (hashMatch && hashMatch[0]) {
-								const fragmentElement = getFragmentElement(svgDoc, hashMatch[0]);
-								if (fragmentElement && removeScripts(fragmentElement)) {
-									resourceElement.setAttribute(attributeName, hashMatch[0]);
-									insertReferencedElement(doc, resourceElement, fragmentElement);
-								}
-							} else {
-								const rootElement = svgDoc.documentElement;
-								if (rootElement && rootElement.localName == "svg" && removeScripts(rootElement)) {
-									const id = getUnusedId(doc, svgDoc);
-									rootElement.setAttribute("id", id);
-									resourceElement.setAttribute(attributeName, "#" + id);
-									insertReferencedElement(doc, resourceElement, rootElement);
-								}
+							const hash = hashMatch && hashMatch[0] ? hashMatch[0] : "";
+							const fileURL = removeURLHash(resourceURL);
+							const containerElement = getRootSVGElement(resourceElement);
+							let inlinedFragments = inlinedSVGFragments.get(containerElement);
+							if (!inlinedFragments) {
+								inlinedFragments = new Map();
+								inlinedSVGFragments.set(containerElement, inlinedFragments);
+							}
+							const fragmentKey = fileURL + hash;
+							let inlinedFragment = inlinedFragments.get(fragmentKey);
+							if (!inlinedFragment) {
+								inlinedFragment = (async () => {
+									const response = await batchRequest.addURL(resourceURL, { expectedType: "image" });
+									const svgDoc = util.parseSVGContent(response.content);
+									const rootElement = svgDoc.documentElement;
+									const fragmentElement = hash ? getFragmentElement(svgDoc, hash) : rootElement && rootElement.localName == "svg" && rootElement;
+									if (fragmentElement && removeScripts(fragmentElement)) {
+										const { id, defsElement } = insertSVGFragment(doc, svgDoc, containerElement, fragmentElement, fileURL);
+										await Promise.all(SVG_REFERENCE_ATTRIBUTE_NAMES.map(imageAttributeName =>
+											this.processAttribute(doc, defsElement.querySelectorAll("image, feImage"), imageAttributeName, fileURL, options, "image", resources, false, batchRequest, styles)));
+										return id;
+									}
+								})();
+								inlinedFragments.set(fragmentKey, inlinedFragment);
+							}
+							const id = await inlinedFragment;
+							if (id) {
+								resourceElement.setAttribute(attributeName, "#" + id);
 							}
 						}
 					}
@@ -1217,14 +1245,151 @@ function testScriptURI(value) {
 	}
 }
 
-function insertReferencedElement(doc, resourceElement, element) {
-	const parentElement = resourceElement.parentElement;
-	if (element.localName != "symbol") {
-		const defsElement = doc.createElementNS(SVG_NAMESPACE, "defs");
-		defsElement.appendChild(element);
-		element = defsElement;
+function getRootSVGElement(element) {
+	let rootElement = element.parentElement;
+	let parentElement = rootElement.parentElement;
+	while (parentElement) {
+		if (parentElement.localName == "svg") {
+			rootElement = parentElement;
+		}
+		parentElement = parentElement.parentElement;
 	}
-	parentElement.insertBefore(element, parentElement.firstChild);
+	return rootElement;
+}
+
+function insertSVGFragment(doc, svgDoc, containerElement, fragmentElement, fileURL) {
+	const id = getUnusedId(doc, svgDoc);
+	const styleElements = Array.from(svgDoc.querySelectorAll("style"));
+	const referencedElements = new Set();
+	const pendingElements = [fragmentElement, ...styleElements];
+	while (pendingElements.length) {
+		getSVGReferencedElements(svgDoc, pendingElements.pop()).forEach(referencedElement => {
+			if (!referencedElements.has(referencedElement) && !referencedElement.contains(fragmentElement) && !fragmentElement.contains(referencedElement)) {
+				referencedElements.add(referencedElement);
+				pendingElements.push(referencedElement);
+			}
+		});
+	}
+	const definitionElements = Array.from(referencedElements).filter(referencedElement =>
+		!Array.from(referencedElements).some(otherElement => otherElement != referencedElement && otherElement.contains(referencedElement)) && removeScripts(referencedElement));
+	const insertedElements = [...definitionElements, fragmentElement];
+	const ids = new Map();
+	insertedElements.forEach(insertedElement => [insertedElement, ...insertedElement.querySelectorAll("[id]")].forEach(element => {
+		const elementId = element.getAttribute("id");
+		if (elementId && !ids.has(elementId)) {
+			ids.set(elementId, element == fragmentElement ? id : id + "-" + elementId);
+		}
+	}));
+	const stylesheetContent = styleElements.map(styleElement => getSVGFragmentStylesheet(styleElement.textContent, id, ids, fileURL)).join("");
+	styleElements.forEach(styleElement => styleElement.remove());
+	insertedElements.forEach(insertedElement => [insertedElement, ...insertedElement.querySelectorAll("*")].forEach(element => {
+		Array.from(element.attributes).forEach(attribute => {
+			const { name, value } = attribute;
+			if (name == "id") {
+				if (ids.has(value)) {
+					element.setAttribute(name, ids.get(value));
+				}
+			} else if (SVG_REFERENCE_ATTRIBUTE_NAMES.includes(name)) {
+				if (value.startsWith("#")) {
+					if (ids.has(value.substring(1))) {
+						element.setAttributeNS(attribute.namespaceURI, name, "#" + ids.get(value.substring(1)));
+					}
+				} else if (element.localName == "use" && !testIgnoredPath(value)) {
+					try {
+						element.setAttributeNS(attribute.namespaceURI, name, util.resolveURL(value, fileURL));
+						// eslint-disable-next-line no-unused-vars
+					} catch (error) {
+						// ignored
+					}
+				}
+			} else {
+				const newValue = value.replace(REGEXP_URL_FRAGMENT, (match, fragmentId) =>
+					ids.has(fragmentId) ? match.substring(0, match.length - fragmentId.length) + ids.get(fragmentId) : match);
+				if (newValue != value) {
+					element.setAttributeNS(attribute.namespaceURI, name, newValue);
+				}
+			}
+		});
+	}));
+	fragmentElement.setAttribute("id", id);
+	const defsElement = doc.createElementNS(SVG_NAMESPACE, "defs");
+	if (stylesheetContent) {
+		let stylesheets = svgFragmentStylesheets.get(doc);
+		if (!stylesheets) {
+			stylesheets = [];
+			svgFragmentStylesheets.set(doc, stylesheets);
+		}
+		stylesheets.push({ defsElement, stylesheetContent });
+	}
+	insertedElements.forEach(insertedElement => defsElement.appendChild(insertedElement));
+	containerElement.insertBefore(defsElement, containerElement.firstChild);
+	return { id, defsElement };
+}
+
+function getSVGFragmentStylesheet(stylesheetContent, id, ids, fileURL) {
+	const stylesheet = cssTree.parse(stylesheetContent);
+	scopeRules(stylesheet.children, false);
+	cssTree.walk(stylesheet, {
+		visit: "Url",
+		enter(node) {
+			const value = node.value;
+			if (value.startsWith("#")) {
+				if (ids.has(value.substring(1))) {
+					node.value = "#" + ids.get(value.substring(1));
+				}
+			} else if (!testIgnoredPath(value)) {
+				try {
+					node.value = util.resolveURL(value, fileURL);
+					// eslint-disable-next-line no-unused-vars
+				} catch (error) {
+					// ignored
+				}
+			}
+		}
+	});
+	return cssTree.generate(stylesheet);
+
+	function scopeRules(rules, nested) {
+		const removedRules = [];
+		for (let rule = rules.head; rule; rule = rule.next) {
+			const ruleData = rule.data;
+			if (ruleData.type == "Rule") {
+				if (!nested && ruleData.prelude && ruleData.prelude.type == "SelectorList") {
+					cssTree.walk(ruleData.prelude, {
+						visit: "IdSelector",
+						enter(node) {
+							if (ids.has(node.name)) {
+								node.name = ids.get(node.name);
+							}
+						}
+					});
+					let pseudoElementFound = false;
+					cssTree.walk(ruleData.prelude, { visit: "PseudoElementSelector", enter: () => pseudoElementFound = true });
+					const selectors = ruleData.prelude.children.toArray().map(selector => cssTree.generate(selector));
+					const scopeSelector = "#" + id;
+					const prelude = pseudoElementFound ?
+						selectors.map(selector => scopeSelector + " " + selector).join(",") :
+						scopeSelector + ":is(" + selectors.join(",") + ")," + scopeSelector + " :is(" + selectors.join(",") + ")";
+					ruleData.prelude = cssTree.parse(prelude, { context: "selectorList" });
+				}
+				if (ruleData.block && ruleData.block.children) {
+					scopeRules(ruleData.block.children, true);
+				}
+			} else if (ruleData.type == "Atrule") {
+				if (ruleData.name == "import" || ruleData.name == "charset" || ruleData.name == "namespace") {
+					removedRules.push(rule);
+				} else if (ruleData.block && ruleData.block.children && !SVG_UNSCOPED_AT_RULE_NAMES.includes(ruleData.name.toLowerCase())) {
+					scopeRules(ruleData.block.children, nested);
+				}
+			}
+		}
+		removedRules.forEach(rule => rules.remove(rule));
+	}
+}
+
+function removeURLHash(url) {
+	const hashIndex = url.indexOf("#");
+	return hashIndex == -1 ? url : url.substring(0, hashIndex);
 }
 
 function getUnusedId(doc, svgDoc) {
