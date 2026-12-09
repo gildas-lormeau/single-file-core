@@ -251,9 +251,9 @@ function getProcessorHelperClass(utilInstance) {
 			});
 		}
 
-		async resolveImportURLs(stylesheet, baseURI, options, workStylesheet, importedStyleSheets = new Set(), stylesheetReferrer, importWrapperCount) {
+		async resolveImportURLs(stylesheet, baseURI, options, workStylesheet, importedStyleSheets = new Set(), stylesheetReferrer, parentWrapperCount, nestedImport) {
 			let importFound;
-			removeIgnoredPreludeRules(stylesheet, importWrapperCount);
+			removeIgnoredPreludeRules(stylesheet, parentWrapperCount);
 			this.resolveStylesheetURLs(stylesheet, baseURI, workStylesheet, stylesheetReferrer, options.stylesheetReferrers);
 			const imports = getImportFunctions(stylesheet);
 			await Promise.all(imports.map(async node => {
@@ -279,7 +279,7 @@ function getProcessorHelperClass(utilInstance) {
 							const importedLayerName = getImportedLayerName(node);
 							const mediaQueryListNode = cssTree.find(node, node => node.type == "MediaQueryList");
 							const importedSupportsCondition = getImportedSupportsCondition(node);
-							content.data = closeStylesheetContent(content.data || "", Boolean(importedLayerName !== null || mediaQueryListNode || importedSupportsCondition));
+							content.data = closeStylesheetContent(content.data || "", Boolean(nestedImport || parentWrapperCount || importedLayerName !== null || mediaQueryListNode || importedSupportsCondition));
 							let importWrapperCount = 0;
 							if (importedLayerName !== null) {
 								content.data = this.wrapLayer(content.data, importedLayerName);
@@ -299,7 +299,7 @@ function getProcessorHelperClass(utilInstance) {
 							const importedStylesheet = parseStylesheet(content.data);
 							const ancestorStyleSheets = new Set(importedStyleSheets);
 							ancestorStyleSheets.add(resourceURL);
-							await this.resolveImportURLs(importedStylesheet, resourceURL, options, workStylesheet, ancestorStyleSheets, { stylesheetURL: resourceURL, stylesheetReferrerPolicy: content.referrerPolicy }, importWrapperCount);
+							await this.resolveImportURLs(importedStylesheet, resourceURL, options, workStylesheet, ancestorStyleSheets, { stylesheetURL: resourceURL, stylesheetReferrerPolicy: content.referrerPolicy }, importWrapperCount, Boolean(nestedImport || importWrapperCount));
 							for (let keyName of Object.keys(importedStylesheet)) {
 								node[keyName] = importedStylesheet[keyName];
 							}
