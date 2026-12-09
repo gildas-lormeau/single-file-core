@@ -426,12 +426,13 @@ function getProcessorHelperClass(utilInstance) {
 					IMAGE_ATTRIBUTE_NAMES.forEach(attributeName => {
 						const value = element.getAttribute(attributeName);
 						if (value !== null) {
-							if (canonicalNames.has(value)) {
-								element.setAttribute(attributeName, canonicalNames.get(value));
+							const canonicalName = getCanonicalName(value, canonicalNames);
+							if (canonicalName) {
+								element.setAttribute(attributeName, canonicalName);
 							} else if (attributeName == SRCSET_ATTRIBUTE_NAME) {
 								const srcset = util.parseSrcset(value);
-								if (srcset.some(srcsetValue => canonicalNames.has(srcsetValue.url))) {
-									element.setAttribute(attributeName, serializeSrcset(srcset.map(srcsetValue => Object.assign({}, srcsetValue, { url: canonicalNames.get(srcsetValue.url) || srcsetValue.url }))));
+								if (srcset.some(srcsetValue => getCanonicalName(srcsetValue.url, canonicalNames))) {
+									element.setAttribute(attributeName, serializeSrcset(srcset.map(srcsetValue => Object.assign({}, srcsetValue, { url: getCanonicalName(srcsetValue.url, canonicalNames) || srcsetValue.url }))));
 								}
 							}
 						}
@@ -800,6 +801,14 @@ function testSameContent(content, otherContent) {
 function getResourceName(value) {
 	const index = value.lastIndexOf(" ");
 	return index == -1 ? value : value.substring(index + 1);
+}
+
+function getCanonicalName(value, canonicalNames) {
+	const hash = getURLHash(value);
+	const name = hash ? value.substring(0, value.length - hash.length) : value;
+	if (canonicalNames.has(name)) {
+		return canonicalNames.get(name) + hash;
+	}
 }
 
 function replaceResourceName(urlNode, canonicalNames) {

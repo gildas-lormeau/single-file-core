@@ -156,7 +156,7 @@ let failed = false;
 {
 	const body = "<img id=\"img-bookmark\" src=\"" + SPRITE_URL + "#bookmark\"><img id=\"img-missing\" src=\"" + SPRITE_URL + "#missing\">" +
 		"<img id=\"img-target\" src=\"" + TARGET_SPRITE_URL + "#second\"><img id=\"img-srcset\" srcset=\"" + SPRITE_URL + "#share 1x\">";
-	const head = "<link rel=\"icon\" href=\"" + SPRITE_URL + "#star\">";
+	const head = "<link rel=\"icon\" href=\"" + SPRITE_URL + "#star\"><style>#img-target { background: url(" + TARGET_SPRITE_URL + "#first) }</style>";
 	const page = html(body, head);
 	const content = await capture(pageResources(page), { url: PAGE_URL, content: page, saveFavicon: true, removeAlternativeImages: false });
 	const bookmarkSrc = attribute(content, "img-bookmark", "src");
@@ -167,11 +167,15 @@ let failed = false;
 	const srcset = attribute(content, "img-srcset", "srcset");
 	check("a srcset candidate naming a view gets the tile", [decode(srcset).includes("share-path"), decode(srcset).includes("bookmark-path")], [true, false]);
 	const pageData = await captureArchive(pageResources(page), { url: PAGE_URL, content: page, saveFavicon: true, removeAlternativeImages: false });
-	check("the archive img names the tile file", attribute(pageData.content, "img-bookmark", "src"), "images/0-bookmark.svg");
-	check("and the unknown id names the sprite file", attribute(pageData.content, "img-missing", "src"), "images/0.svg");
-	check("the :target fragment stays on its file", /^images\/\d+\.svg#second$/.test(attribute(pageData.content, "img-target", "src")), true);
+	check("the archive img names the tile file", /^images\/\d+-bookmark\.svg$/.test(attribute(pageData.content, "img-bookmark", "src")), true);
+	check("and the unknown id names the sprite file", /^images\/\d+\.svg$/.test(attribute(pageData.content, "img-missing", "src")), true);
+	const targetSrc = attribute(pageData.content, "img-target", "src") || "";
+	check("the :target fragment stays on its file", /^images\/\d+\.svg#second$/.test(targetSrc), true);
+	// The same file is also named by a rule: the two copies are grouped, and the name of the one
+	// that is removed was looked up with its hash, so the img kept the name of a file that was gone.
+	check("which is in the archive after the duplicates are grouped", pageData.resources.images.some(resource => resource.name == targetSrc.split("#")[0]), true);
 	check("the srcset candidate names its tile file", /^images\/\d+-share\.svg/.test(attribute(pageData.content, "img-srcset", "srcset")), true);
-	check("the archive holds the tiles and the two sprites", pageData.resources.images.map(resource => resource.name).sort(), ["images/0-bookmark.svg", "images/0.svg", "images/1.svg", "images/2-share.svg"]);
+	check("the archive holds the tiles and the two sprites", pageData.resources.images.map(resource => resource.name.replace(/\d+/, "N")).sort(), ["images/N-bookmark.svg", "images/N-share.svg", "images/N.svg", "images/N.svg"]);
 }
 
 if (failed) {
