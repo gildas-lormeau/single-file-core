@@ -149,7 +149,9 @@ check("and the answer carries the added rule",
 // before it walks the page, so a later save reads what the sheet says then rather than what the
 // first save serialised. Measured in the field as the first save's text served on every later save
 // of the same tab. The text recorded by replaceSync is kept, it is the author's source and no walk
-// reproduces it.
+// reproduces it, but it is answered only while it still describes the sheet: each capture parses it
+// and compares it with the rules, so a rule edited through the CSSOM is no longer answered with the
+// text the sheet was built from (see capture/stylesheet-rules-source-text.js).
 const clearListener = documentListeners.get(CLEAR_EVENT);
 check("the hook listens for the clear event on the document", Boolean(clearListener));
 sharedSheet.editRule(1, ".added { color: maroon }");
@@ -164,10 +166,16 @@ const readsBeforeClear = globalThis.CSSStyleSheet.reads;
 check("clearing the cache makes the next capture walk the sheet again",
 	sameStrings(request(firstHost, firstRoot), [".shared { color: olive }\n.added { color: maroon }"]) &&
 	globalThis.CSSStyleSheet.reads - readsBeforeClear === 1);
-const readsBeforeRecorded = globalThis.CSSStyleSheet.reads;
 check("and the text recorded by replaceSync survives the clear",
-	sameStrings(request(openHost, openRoot), [".open { color: red }"]) &&
-	globalThis.CSSStyleSheet.reads - readsBeforeRecorded === 0);
+	sameStrings(request(openHost, openRoot), [".open { color: red }"]));
+openRoot.adoptedStyleSheets[0].editRule(0, ".open { color: teal }");
+check("within a capture the recorded text is still answered after an edit through the CSSOM",
+	sameStrings(request(openHost, openRoot), [".open { color: red }"]));
+if (clearListener) {
+	clearListener(new globalThis.CustomEvent(CLEAR_EVENT));
+}
+check("and the next capture answers the edited rule",
+	sameStrings(request(openHost, openRoot), [".open { color: teal }"]));
 
 console.log(failures ? `\n${failures} check(s) FAILED` : "\nall checks passed");
 Deno.exit(failures ? 1 : 0);

@@ -452,7 +452,7 @@ function preProcessDoc(doc, win, options) {
 		markedElements: elementsInfo.markedElements,
 		invalidElements,
 		scrollPosition: { x: win.scrollX, y: win.scrollY },
-		adoptedStyleSheets: getStylesheetsContent(doc.adoptedStyleSheets),
+		adoptedStyleSheets: getRequestedStylesheetsContent(doc) || getStylesheetsContent(doc.adoptedStyleSheets),
 		manifestData: options.manifest ? getManifestData(doc, win) : undefined
 	};
 }
@@ -1453,6 +1453,20 @@ function markLinkStylesheets(doc, markedElements) {
 	return linkElements;
 }
 
+function getRequestedStylesheetsContent(target) {
+	let contents;
+	try {
+		const listener = event => contents = Array.from(event.detail.adoptedStyleSheets).map(normalizeSerializedCSSText);
+		target.addEventListener(GET_ADOPTED_STYLESHEETS_RESPONSE_EVENT, listener);
+		target.dispatchEvent(new CustomEvent(GET_ADOPTED_STYLESHEETS_REQUEST_EVENT, { bubbles: true }));
+		target.removeEventListener(GET_ADOPTED_STYLESHEETS_RESPONSE_EVENT, listener);
+		// eslint-disable-next-line no-unused-vars
+	} catch (error) {
+		// ignored
+	}
+	return contents;
+}
+
 function getSerializedCSSText(cssRule) {
 	return normalizeSerializedCSSText(cssRule.cssText);
 }
@@ -1477,7 +1491,8 @@ function getStylesheetsData(doc, markedElements) {
 					if (!stylesheet || textContentStylesheet != sheetStylesheet) {
 						styleElement.setAttribute(STYLESHEET_ATTRIBUTE_NAME, styleIndex);
 						markedElements.push(styleElement);
-						contents[styleIndex] = Array.from(styleElement.sheet.cssRules).map(getSerializedCSSText).join("\n");
+						const requestedContents = getRequestedStylesheetsContent(styleElement);
+						contents[styleIndex] = requestedContents ? requestedContents.join("\n") : Array.from(styleElement.sheet.cssRules).map(getSerializedCSSText).join("\n");
 					}
 				}
 				// eslint-disable-next-line no-unused-vars

@@ -46,6 +46,7 @@
 	const UNREGISTER_GET_ADOPTED_STYLESHEETS_REQUEST_EVENT = "single-file-unregister-request-get-adopted-stylesheets";
 	const GET_ADOPTED_STYLESHEETS_RESPONSE_EVENT = "single-file-response-get-adopted-stylesheets";
 	const CLEAR_ADOPTED_STYLESHEETS_CACHE_EVENT = "single-file-clear-adopted-stylesheets-cache";
+	const EMPTY_DECLARATION_TEXT = ": ;";
 	const NEW_FONT_FACE_EVENT = "single-file-new-font-face";
 	const DELETE_FONT_EVENT = "single-file-delete-font";
 	const CLEAR_FONTS_EVENT = "single-file-clear-fonts";
@@ -100,6 +101,7 @@
 	let adoptedStylesheetsData = new WeakMap();
 	let adoptedStylesheetsTexts = new WeakMap();
 	const shadowRootsData = new WeakMap();
+	const insertedRulesTexts = new WeakMap();
 
 	init();
 	new MutationObserver(init).observe(document, { childList: true });
@@ -587,6 +589,12 @@
 			const result = originalInsertRule.apply(this, [rule, arguments[1]]);
 			adoptedStylesheetsData.delete(this);
 			adoptedStylesheetsTexts.delete(this);
+			try {
+				insertedRulesTexts.set(this.cssRules[result], String(rule));
+				// eslint-disable-next-line no-unused-vars
+			} catch (error) {
+				// ignored
+			}
 			return result;
 		} catch (error) {
 			error.stack = error.message + "\n" + "    \n" + error.stack.trim().split("\n").slice(-1).join("\n");
@@ -626,26 +634,64 @@
 	Element.prototype.attachShadow.toString = function () { return "function attachShadow() { [native code] }"; };
 	setFunctionName(Element.prototype.attachShadow, "attachShadow");
 
+	// the request is dispatched on the host of a shadow root, on the document for its own adopted
+	// stylesheets, or on a style element for the rules of its sheet
 	function getAdoptedStylesheetsListener(event) {
-		const shadowRoot = event.target.shadowRoot || shadowRootsData.get(event.target);
+		const target = event.target;
 		event.stopPropagation();
-		if (shadowRoot) {
-			shadowRoot.addEventListener(GET_ADOPTED_STYLESHEETS_REQUEST_EVENT, getAdoptedStylesheetsListener, { capture: true });
-			shadowRoot.addEventListener(UNREGISTER_GET_ADOPTED_STYLESHEETS_REQUEST_EVENT, unregisterGetAdoptedStylesheetsListener, { once: true });
-			const adoptedStyleSheets = Array.from(shadowRoot.adoptedStyleSheets).filter(stylesheet => !stylesheet.disabled).map(stylesheet => {
-				if (adoptedStylesheetsData.has(stylesheet)) {
-					return adoptedStylesheetsData.get(stylesheet);
-				} else if (adoptedStylesheetsTexts.has(stylesheet)) {
-					return adoptedStylesheetsTexts.get(stylesheet);
-				} else {
-					const text = Array.from(stylesheet.cssRules).map(cssRule => cssRule.cssText).join("\n");
-					adoptedStylesheetsTexts.set(stylesheet, text);
-					return text;
-				}
-			});
-			if (adoptedStyleSheets.length) {
-				shadowRoot.dispatchEvent(new CustomEvent(GET_ADOPTED_STYLESHEETS_RESPONSE_EVENT, { detail: { adoptedStyleSheets } }));
+		if (target == document) {
+			dispatchStylesheetsTexts(document, Array.from(document.adoptedStyleSheets));
+		} else if (target.sheet && target.localName == "style") {
+			dispatchStylesheetsTexts(target, [target.sheet]);
+		} else {
+			const shadowRoot = target.shadowRoot || shadowRootsData.get(target);
+			if (shadowRoot) {
+				shadowRoot.addEventListener(GET_ADOPTED_STYLESHEETS_REQUEST_EVENT, getAdoptedStylesheetsListener, { capture: true });
+				shadowRoot.addEventListener(UNREGISTER_GET_ADOPTED_STYLESHEETS_REQUEST_EVENT, unregisterGetAdoptedStylesheetsListener, { once: true });
+				dispatchStylesheetsTexts(shadowRoot, Array.from(shadowRoot.adoptedStyleSheets));
 			}
+		}
+	}
+
+	function dispatchStylesheetsTexts(target, stylesheets) {
+		const adoptedStyleSheets = stylesheets.filter(stylesheet => !stylesheet.disabled).map(stylesheet => {
+			if (!adoptedStylesheetsTexts.has(stylesheet)) {
+				const replacedText = adoptedStylesheetsData.get(stylesheet);
+				const text = replacedText !== undefined && testStylesheetText(replacedText, Array.from(stylesheet.cssRules)) ?
+					replacedText : Array.from(stylesheet.cssRules).map(getRuleText).join("\n");
+				adoptedStylesheetsTexts.set(stylesheet, text);
+			}
+			return adoptedStylesheetsTexts.get(stylesheet);
+		});
+		if (adoptedStyleSheets.length) {
+			target.dispatchEvent(new CustomEvent(GET_ADOPTED_STYLESHEETS_RESPONSE_EVENT, { detail: { adoptedStyleSheets } }));
+		}
+	}
+
+	// A shorthand holding var() and partly overridden by a longhand is serialized with empty
+	// longhands ("margin-top: ;", measured in Chrome 158 and Firefox 161), which no browser reads
+	// back. The text given to insertRule is used then, as long as it still describes the rule: a
+	// script may have changed the rule since, so the text is parsed and compared with the rule.
+	// The text given to replace or replaceSync is compared with the rules of the sheet likewise.
+	function getRuleText(cssRule) {
+		const cssText = cssRule.cssText;
+		if (cssText.includes(EMPTY_DECLARATION_TEXT) && insertedRulesTexts.has(cssRule)) {
+			const insertedText = insertedRulesTexts.get(cssRule);
+			if (testStylesheetText(insertedText, [cssRule])) {
+				return insertedText;
+			}
+		}
+		return cssText;
+	}
+
+	function testStylesheetText(text, cssRules) {
+		try {
+			const stylesheet = new CSSStyleSheet();
+			originalReplaceSync.apply(stylesheet, [text]);
+			return stylesheet.cssRules.length == cssRules.length && Array.from(stylesheet.cssRules).every((cssRule, indexRule) => cssRule.cssText == cssRules[indexRule].cssText);
+			// eslint-disable-next-line no-unused-vars
+		} catch (error) {
+			return false;
 		}
 	}
 
