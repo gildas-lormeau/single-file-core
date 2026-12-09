@@ -452,6 +452,10 @@ class ProcessorHelperCommon {
 		}
 	}
 
+	closeStylesheetContent(content) {
+		return closeStylesheetContent(content);
+	}
+
 	testStylesheetElement(element) {
 		const type = (element.getAttribute("type") || "").toLowerCase();
 		return !type || (element.localName == STYLE_TAG_NAME ? type : type.split(";")[0].trim()) == CSS_CONTENT_TYPE;

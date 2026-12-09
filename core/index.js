@@ -511,6 +511,8 @@ const SLOT_NAME_PREFIX = "single-file-slot-";
 const UNASSIGNED_SLOT_NAME = SLOT_NAME_PREFIX + "unassigned";
 const SLOT_NAME_SEPARATOR = "-";
 const SCRIPT_OPTIONS = "data-single-file-options";
+const STYLESHEET_ELEMENTS_SELECTOR = "style, link[rel*=stylesheet]:not([disabled])";
+const STYLESHEET_STATE_ATTRIBUTE_NAMES = ["media", "title"];
 const PAGE_OPTIONS_SELECTOR = "script[type=\"application/json\"][" + SCRIPT_OPTIONS + "]";
 const JSON_ESCAPED_CHARACTER = /</g;
 const JSON_CHARACTER_ESCAPE = "\\u003c";
@@ -956,9 +958,16 @@ class Processor {
 			});
 		}
 		if (this.options.adoptedStyleSheets && this.options.adoptedStyleSheets.length) {
-			const styleElement = this.doc.createElement("style");
-			styleElement.textContent = this.options.adoptedStyleSheets.join("\n");
-			this.doc.body.appendChild(styleElement);
+			const lastStylesheetElement = appendAdoptedStylesheets(this.doc.documentElement, this.options.adoptedStyleSheets, this.processorHelper, this.workStyleElement);
+			if (lastStylesheetElement !== null) {
+				const styleElement = this.doc.createElement("style");
+				styleElement.textContent = this.options.adoptedStyleSheets.join("\n");
+				if (lastStylesheetElement && this.doc.body.contains(lastStylesheetElement)) {
+					this.doc.body.appendChild(styleElement);
+				} else {
+					this.doc.head.appendChild(styleElement);
+				}
+			}
 		}
 	}
 
@@ -1937,6 +1946,7 @@ class Processor {
 	insertShadowRootContents() {
 		const doc = this.doc;
 		const options = this.options;
+		const processorHelper = this.processorHelper;
 		if (options.shadowRoots && options.shadowRoots.length) {
 			processElement(this.doc);
 		}
@@ -1996,7 +2006,7 @@ class Processor {
 								}
 							});
 						}
-						if (shadowRootData.adoptedStyleSheets && shadowRootData.adoptedStyleSheets.length) {
+						if (shadowRootData.adoptedStyleSheets && shadowRootData.adoptedStyleSheets.length && appendAdoptedStylesheets(templateElement, shadowRootData.adoptedStyleSheets, processorHelper) !== null) {
 							shadowRootData.adoptedStyleSheets.forEach(stylesheetContent => {
 								const styleElement = doc.createElement("style");
 								styleElement.textContent = stylesheetContent;
@@ -2520,6 +2530,16 @@ function getParentTrackId(trackId) {
 function getPageDate(value, defaultDate) {
 	const date = new Date(value);
 	return value === undefined || isNaN(date.getTime()) ? defaultDate : date;
+}
+
+function appendAdoptedStylesheets(rootElement, adoptedStyleSheets, processorHelper, workStyleElement) {
+	const stylesheetElements = Array.from(rootElement.querySelectorAll(STYLESHEET_ELEMENTS_SELECTOR)).filter(element => element != workStyleElement && processorHelper.testStylesheetElement(element));
+	const lastStylesheetElement = stylesheetElements[stylesheetElements.length - 1];
+	if (lastStylesheetElement && lastStylesheetElement.localName == "style" && !STYLESHEET_STATE_ATTRIBUTE_NAMES.some(attributeName => lastStylesheetElement.getAttribute(attributeName))) {
+		lastStylesheetElement.textContent = processorHelper.closeStylesheetContent(lastStylesheetElement.textContent) + "\n" + adoptedStyleSheets.join("\n");
+		return null;
+	}
+	return lastStylesheetElement;
 }
 
 function stringifyPageOptions(options) {
