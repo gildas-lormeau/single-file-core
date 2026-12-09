@@ -11,6 +11,9 @@
 // for. It used to force the 24-hour clock in every case, which disabled day-period; then it left
 // the choice to the locale, and the en-US file names went from "15:30:05" to "03:30:05 PM" and no
 // longer sorted with the older ones.
+// A slash in the value of a date function is replaced when the value reaches the file name, not
+// before: a function around it still sees the slash, so "%replace<%date-locale<en-US>|/|->" gives
+// dashes as it did before the slashes of these values were replaced.
 
 globalThis.window = globalThis;
 globalThis.document = {};
@@ -59,6 +62,11 @@ check("the clock of a 24-hour locale", await format("%datetime-custom<fr-FR| | |
 check("the 24-hour clock asked for", await format("%datetime-custom<en-US| | | | |numeric|2-digit| |false|UTC>"), "15:30");
 check("the 12-hour clock asked for", await format("%datetime-custom<fr-FR| | | | |numeric|2-digit| |true|UTC>"), "3:30 PM");
 check("the day period", await format("%datetime-custom<en-US| | | | |numeric| | | |UTC| | |long>"), "3 in the afternoon");
+
+check("a function around a date sees its slashes", await format("%replace<%datetime-custom<en-US|numeric|2-digit|2-digit| | | | | |UTC>|/|->"), "02-29-2020");
+check("the slashes it leaves are replaced in a file name", await format("%uppercase<%datetime-custom<en-US|numeric|2-digit|2-digit| | | | | |UTC>>"), "02_29_2020");
+check("and kept in an infobar", await format("%uppercase<%datetime-custom<en-US|numeric|2-digit|2-digit| | | | | |UTC>>", INFOBAR), "02/29/2020");
+check("a value cut to a length counts a slash once", await format("%datetime-custom<en-US|numeric|2-digit|2-digit| | | | | |UTC>[4ch]"), "02_2");
 
 check("a title in an infobar", await format("{page-title}", INFOBAR), "My/Title");
 check("a title in a file name", await format("{page-title}"), "My_Title");

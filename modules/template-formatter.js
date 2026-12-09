@@ -68,6 +68,9 @@ const NAMED_ENTITIES = {
 const EMOJI_MODIFIERS = "(?:\\ufe0f|[\\u{1f3fb}-\\u{1f3ff}])";
 const REGEXP_EMOJI_MODIFIERS = new RegExp(EMOJI_MODIFIERS, "gu");
 
+const VALUE_SLASH = "\u0000";
+const REGEXP_VALUE_SLASHES = new RegExp(VALUE_SLASH + "+", "g");
+
 let regExpEmojis;
 
 export { formatFilename, evalTemplate };
@@ -379,7 +382,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		};
 		functions["page-element-attribute"].dontReplaceSlash = Boolean(dontReplaceSlash);
 	}
-	return await parse(template, {
+	const value = await parse(template, {
 		async callFunction(name, [argument, optionalArguments], lengthData) {
 			const fn = functions[name];
 			if (fn) {
@@ -391,8 +394,11 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 					.map(argument => argument == "" ? undefined : argument);
 				if ((argument != undefined && argument != null && argument != "") || optionalArguments.length > 0) {
 					try {
-						const dontReplaceSlash = fn.dontReplaceSlash === undefined ? true : fn.dontReplaceSlash;
-						return await getValue(() => fn(argument, ...optionalArguments), dontReplaceSlash, options.filenameReplacementCharacter, lengthData);
+						const valueSlashFound = testValueSlash(argument) || optionalArguments.some(testValueSlash);
+						const dontReplaceSlash = !valueSlashFound && (fn.dontReplaceSlash === undefined ? true : fn.dontReplaceSlash);
+						argument = restoreValueSlashes(argument);
+						optionalArguments = optionalArguments.map(restoreValueSlashes);
+						return await getValue(() => fn(argument, ...optionalArguments), dontReplaceSlash, VALUE_SLASH, lengthData);
 						// eslint-disable-next-line no-unused-vars
 					} catch (error) {
 						return "";
@@ -414,6 +420,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			}
 		}
 	});
+	return typeof value == "string" ? value.replace(REGEXP_VALUE_SLASHES, options.filenameReplacementCharacter) : value;
 
 	function addDateVariables(date, prefix = "") {
 		variables[prefix + "datetime-iso"] = { getter: () => date.toISOString() };
@@ -441,6 +448,14 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		variables[prefix + "weekday-utc"] = { getter: () => date.toLocaleDateString(undefined, { weekday: "long", timeZone: "UTC" }) };
 		variables[prefix + "weekday-short-utc"] = { getter: () => date.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" }) };
 	}
+}
+
+function testValueSlash(value) {
+	return typeof value == "string" && value.includes(VALUE_SLASH);
+}
+
+function restoreValueSlashes(value) {
+	return typeof value == "string" ? value.replace(REGEXP_VALUE_SLASHES, "/") : value;
 }
 
 function replaceAll(string, search, replacement) {

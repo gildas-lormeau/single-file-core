@@ -68,6 +68,18 @@ check("the text of an element in an infobar", await format("%page-element-text<h
 check("the value of a search parameter in an infobar", await format("%url-search-value<0>", { dontReplaceSlash: true }), "x/y");
 // a slash the template itself writes is a folder separator and stays one
 check("a slash written by the template", await format("%replace<a-b|-|/>"), "a/b");
+// The slashes of these values are replaced when the value reaches the file name, not before, so a
+// function around the value still sees them. Replaced at once, "%if-contains<…|/|…>" never found a
+// slash and "%replace<…|/|->" had nothing to replace.
+check("a function around the text of an element finds its slash", await format("%if-contains<%page-element-text<h1>|/|yes|no>"), "yes");
+check("a function around it can replace the slash", await format("%replace<%page-element-text<h1>|/|->"), "Sec-tion");
+check("a function around the value of a search parameter can replace it", await format("%replace<%url-search-value<0>|/|->"), "x-y");
+check("a slash left by the function around it is replaced", await format("%lowercase<%page-element-text<h1>>"), "sec_tion");
+check("through two functions too", await format("%uppercase<%lowercase<%page-element-text<h1>>>"), "SEC_TION");
+check("next to a slash written by the template", await format("a/%lowercase<%page-element-text<h1>>"), "a/sec_tion");
+check("in an infobar it is kept", await format("%lowercase<%page-element-text<h1>>", { dontReplaceSlash: true }), "sec/tion");
+// a variable has its slashes replaced at once, as before, so a slash the function writes stays a folder separator
+check("a slash written around a variable stays a folder separator", await format("%replace<{page-title}|t|/>"), "Ti/le");
 
 check("a substring does not cut a character", await format("%substring<a😀bc|1|2>"), "😀");
 check("a substring after an emoji", await format("%substring<a😀bc|2>"), "bc");
