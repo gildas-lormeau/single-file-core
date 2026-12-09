@@ -36,6 +36,17 @@ check("a drawn tab or newline keeps no face on its own",
 	await run(["unicode-range:U+0009-000A"], "i::before{content:\"\\9\"}", [["s", "normal", [[9, 10]], 0]]),
 	[]);
 
+// A family whose drawn characters could not be enumerated (a counter style, the label a browser
+// gives a submit button) says nothing about what the static set misses: its faces are kept whatever
+// their range, where the static test removed the one holding the label of the button.
+check("a face of a family whose drawn characters are unknown is kept whatever its range",
+	await run([ICON_FACE], "i{color:red}", [["s", "normal", [], 1]]),
+	[0]);
+
+check("and each subset of such a family is kept",
+	await run([ICON_FACE, ICON_FACE], "i{color:red}", [["s", "normal", [], 1]]),
+	[0, 1]);
+
 if (failed) {
 	Deno.exit(1);
 }

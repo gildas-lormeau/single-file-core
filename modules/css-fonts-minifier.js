@@ -353,9 +353,11 @@ function filterUnusedFonts(cssRules, declaredFonts, unusedFonts, selectedFonts, 
 			if (fontFamily) {
 				const unicodeRange = getDeclarationValue(ruleData.block.children, "unicode-range");
 				const laterUnicodeRanges = getLaterUnicodeRanges(declaredFonts, ruleData);
+				const familyBuckets = usedFontsCharacters && usedFontsCharacters.get(fontFamily);
+				const unknownCharacters = Boolean(familyBuckets && familyBuckets.find(bucket => bucket.unknown));
 				if (unusedFonts.find(fontInfo => fontInfo.fontFamily == fontFamily) ||
-					!testUnicodeRange(docChars, unicodeRange) ||
-					!testReachableUnicodeRange(docChars, unicodeRange, laterUnicodeRanges) ||
+					(!unknownCharacters && !testUnicodeRange(docChars, unicodeRange)) ||
+					(!unknownCharacters && !testReachableUnicodeRange(docChars, unicodeRange, laterUnicodeRanges)) ||
 					!testDrawnUnicodeRange(ruleData, fontFamily, unicodeRange, usedFontsCharacters, selectedFonts) ||
 					!testUsedFont(ruleData, fontFamily, selectedFonts)) {
 					removedRules.push(cssRule);
