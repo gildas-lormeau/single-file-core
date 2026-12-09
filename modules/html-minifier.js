@@ -74,11 +74,6 @@ const noWhitespaceCollapseElements = ["SCRIPT", "STYLE", "PRE", "TEXTAREA"];
 
 // Source: https://www.w3.org/TR/html4/sgml/dtd.html#events (Generic Attributes)
 const safeToRemoveAttrs = [
-	"id",
-	"class",
-	"style",
-	"lang",
-	"dir",
 	"onclick",
 	"ondblclick",
 	"onmousedown",
