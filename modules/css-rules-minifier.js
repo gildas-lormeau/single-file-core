@@ -79,8 +79,7 @@ const SELECTOR_SUPPORTS_PREFIX = "selector(";
 const SELECTOR_SUPPORTS_SUFFIX = ")";
 const VENDOR_PREFIX = "-";
 const CUSTOM_PROPERTY_PREFIX = "--";
-// a custom property name in a value or a prelude, up to what ends a CSS identifier or a var() argument
-const CUSTOM_PROPERTY_NAME_TEST = /--[^\s,;:(){}'"!*+/\\]+/g;
+const VAR_FUNCTION_TEST = /var\(/i;
 const LAYER_NAME_SEPARATOR = ".";
 const LAYER_NAME_KEY_SEPARATOR = "\u0000";
 const CONTEXT_KEY_SEPARATOR = "|";
@@ -175,7 +174,7 @@ function getValueValidity(property, value) {
 	return VALIDITY_UNKNOWN;
 }
 
-function process(doc, stylesheets, styles) {
+function process(doc, stylesheets, styles, options = {}) {
 	const docContext = {
 		doc,
 		stats: { processed: 0, discarded: 0, discardedCustomProperties: 0 },
@@ -209,7 +208,9 @@ function process(doc, stylesheets, styles) {
 	collectLayerOrder(stylesheets, docContext);
 	minifyRules(stylesheets, docContext);
 	computeCascade(docContext);
-	removeUnusedCustomProperties(stylesheets, styles, docContext);
+	if (!options.keepCustomProperties) {
+		removeUnusedCustomProperties(stylesheets, styles, docContext);
+	}
 	removeEmptyRules(stylesheets, docContext);
 	minifyShadowRootStylesheets(getShadowRootStylesheets(stylesheets), docContext);
 	return docContext.stats;
@@ -1573,7 +1574,7 @@ function removeUnusedCustomProperties(stylesheets, styles, docContext) {
 	// the light and dark variants with display="var(--svgDisplayLight)" on their groups
 	docContext.doc.querySelectorAll("svg, svg *").forEach(element => {
 		for (const attribute of element.attributes) {
-			if (attribute.value.includes(VAR_FUNCTION_NAME + "(")) {
+			if (VAR_FUNCTION_TEST.test(attribute.value)) {
 				collectCustomPropertyNames(attribute.value, name => usage.references.add(name));
 			}
 		}
@@ -1635,10 +1636,15 @@ function collectCustomPropertyUsage(nodes, removable, usage) {
 }
 
 function collectCustomPropertyNames(text, callback) {
-	if (text.includes(CUSTOM_PROPERTY_PREFIX)) {
-		for (const match of text.matchAll(CUSTOM_PROPERTY_NAME_TEST)) {
-			callback(decodeIdentifier(match[0]));
-		}
+	if (text.includes(CUSTOM_PROPERTY_PREFIX) || text.includes(ESCAPE_CHARACTER)) {
+		cssTree.tokenize(text, (tokenType, tokenStart, tokenEnd) => {
+			if (tokenType == cssTree.tokenTypes.Ident) {
+				const name = decodeIdentifier(text.substring(tokenStart, tokenEnd));
+				if (name.startsWith(CUSTOM_PROPERTY_PREFIX)) {
+					callback(name);
+				}
+			}
+		});
 	}
 }
 
