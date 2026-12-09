@@ -48,6 +48,7 @@ const GET_ADOPTED_STYLESHEETS_RESPONSE_EVENT = SINGLE_FILE_PREFIX + "response-ge
 const UNREGISTER_GET_ADOPTED_STYLESHEETS_REQUEST_EVENT = SINGLE_FILE_PREFIX + "unregister-request-get-adopted-stylesheets";
 const CLEAR_ADOPTED_STYLESHEETS_CACHE_EVENT = SINGLE_FILE_PREFIX + "clear-adopted-stylesheets-cache";
 const ON_INIT_USERSCRIPT_EVENT = SINGLE_FILE_PREFIX + "user-script-init";
+const OUT_OF_FLOW_POSITIONS = ["absolute", "fixed"];
 const REMOVED_CONTENT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "removed-content";
 const HIDDEN_CONTENT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "hidden-content";
 const KEPT_CONTENT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "kept-content";
@@ -1366,12 +1367,20 @@ function testHiddenElement(element, computedStyle) {
 		const opacity = computedStyle.getPropertyValue("opacity");
 		const visibility = computedStyle.getPropertyValue("visibility");
 		hidden = display == "none";
-		if (!hidden && display != "contents" && (opacity == "0" || visibility == "hidden") && element.getBoundingClientRect) {
+		if (!hidden && display != "contents" && (opacity == "0" || visibility == "hidden") && OUT_OF_FLOW_POSITIONS.includes(computedStyle.getPropertyValue("position")) && element.getBoundingClientRect) {
 			const boundingRect = element.getBoundingClientRect();
-			hidden = !boundingRect.width && !boundingRect.height;
+			hidden = !boundingRect.width && !boundingRect.height && (opacity == "0" || !testVisibleDescendant(element));
 		}
 	}
 	return Boolean(hidden);
+}
+
+function testVisibleDescendant(element) {
+	const win = element.ownerDocument.defaultView;
+	return Array.from(element.querySelectorAll("*")).some(descendantElement => {
+		const computedStyle = getComputedStyle(win, descendantElement);
+		return computedStyle && computedStyle.getPropertyValue("visibility") == "visible";
+	});
 }
 
 function postProcessDoc(doc, markedElements, invalidElements) {

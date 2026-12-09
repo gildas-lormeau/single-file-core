@@ -7,6 +7,8 @@ import { Window } from "npm:happy-dom@21.0.4";
 // back to visible. Such an element was marked hidden and its visible content removed from the saved
 // page. happy-dom has no layout and gives every element an empty box, which is the box a browser
 // gives to a display: contents element, so the cases below are marked here as they are in a browser.
+// The controls are positioned: an invisible empty box is removed only out of the flow (see
+// hidden-empty-boxes.js).
 const singleFile = await import("../../single-file.js");
 const { helper } = singleFile;
 
@@ -24,8 +26,8 @@ globalThis.SVGElement = window.SVGElement;
 document.body.innerHTML = `
 	<div id="contents-opacity" style="display:contents;opacity:0"><span id="contents-opacity-content">kept</span></div>
 	<div id="contents-visibility" style="display:contents;visibility:hidden"><span id="contents-visibility-content" style="visibility:visible">kept</span></div>
-	<div id="empty-opacity" style="opacity:0"><span id="empty-opacity-content">removed</span></div>
-	<div id="empty-visibility" style="visibility:hidden"><span id="empty-visibility-content">removed</span></div>
+	<div id="empty-opacity" style="position:absolute;opacity:0"><span id="empty-opacity-content">removed</span></div>
+	<div id="empty-visibility" style="position:fixed;visibility:hidden"><span id="empty-visibility-content">removed</span></div>
 	<div id="none" style="display:none"><span id="none-content">removed</span></div>
 `;
 
