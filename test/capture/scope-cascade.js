@@ -11,6 +11,10 @@ const PAGE_URL = "https://example.com/page.html";
 // appearance, and an unscoped rule counts as infinitely far. The pass went from specificity straight
 // to order, so the later rule won whatever the roots. And `:scope` itself was filed with the state
 // pseudo-classes, so a rule using it was never matched as written nor entered in the cascade.
+//
+// Proximity comes after importance, layers and specificity. The four cases saying so were measured
+// in Chrome 158 and Firefox 161 on 2026-12-09, live and in the saved page; the pass already ranked
+// them as the browsers do, so they are here to keep it that way.
 const cases = [
 	{
 		label: "an unscoped (0,1,1) rule beats a scoped (0,0,1) rule written after it",
@@ -53,6 +57,34 @@ const cases = [
 		body: "<div class=\"outer\"><div class=\"mid\"><div class=\"inner\"><p>t</p></div></div></div>",
 		kept: ["p{color:red}"],
 		removed: ["p{color:blue}"]
+	},
+	{
+		label: "specificity is compared before proximity",
+		css: "@scope (.inner) { p { color: red } } @scope (.outer) { p.x { color: blue } }",
+		body: "<div class=\"outer\"><div class=\"inner\"><p class=\"x\">t</p></div></div>",
+		kept: ["p.x{color:blue}"],
+		removed: ["p{color:red}"]
+	},
+	{
+		label: "the order of the layers is compared before proximity",
+		css: "@layer a, b; @layer a { @scope (.inner) { p { color: red } } } @layer b { @scope (.outer) { p { color: blue } } }",
+		body: "<div class=\"outer\"><div class=\"inner\"><p>t</p></div></div>",
+		kept: ["p{color:blue}"],
+		removed: ["p{color:red}"]
+	},
+	{
+		label: "importance is compared before proximity",
+		css: "@scope (.inner) { p { color: red } } @scope (.outer) { p { color: blue !important } }",
+		body: "<div class=\"outer\"><div class=\"inner\"><p>t</p></div></div>",
+		kept: ["p{color:blue!important}"],
+		removed: ["p{color:red}"]
+	},
+	{
+		label: "between important declarations the earlier layer wins whatever the proximity",
+		css: "@layer a, b; @layer a { @scope (.outer) { p { color: blue !important } } } @layer b { @scope (.inner) { p { color: red !important } } }",
+		body: "<div class=\"outer\"><div class=\"inner\"><p>t</p></div></div>",
+		kept: ["p{color:blue!important}"],
+		removed: ["p{color:red!important}"]
 	},
 	{
 		label: "control: order still decides between two rules of one scope",
