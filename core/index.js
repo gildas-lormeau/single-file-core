@@ -654,7 +654,7 @@ class Processor {
 		}
 		await this.processorHelper.resizeCanvasImages(this.doc, this.options.canvases, this.options);
 		this.workStyleElement = this.doc.createElement("style");
-		this.doc.body.appendChild(this.workStyleElement);
+		this.doc.head.appendChild(this.workStyleElement);
 		this.onEventAttributeNames = new Set(getOnEventAttributeNames(this.doc));
 	}
 
