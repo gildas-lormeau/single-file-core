@@ -118,7 +118,8 @@ const SIBLING_DEPENDENT_PSEUDO_CLASS_NAMES = new Set([
 ]);
 const CSS_IMPORTANCE_NOT_IMPORTANT = 0;
 const CSS_IMPORTANCE_IMPORTANT = 1;
-const INVALID_CSS_ESCAPE_TEST = /\\(?![0-9a-fA-F]{1,6}\s|[^0-9a-zA-Z])/;
+const FIRST_PRINTABLE_CHARACTER = " ";
+const IMPORTANT_KEYWORD = "important";
 const ANONYMOUS_LAYER_PREFIX = "\u0000";
 const UNCERTAIN_LAYER_ORDER = null;
 const UNDECLARED_LAYER_POSITION = Infinity;
@@ -140,9 +141,6 @@ function isUnsupportedPropertyValue(property, value) {
 function getValueValidity(property, value) {
 	const singleNode = value.children.size === 1 ? value.children.head.data : null;
 	const name = singleNode && typeof singleNode.name === "string" ? singleNode.name : null;
-	if (name && INVALID_CSS_ESCAPE_TEST.test(name)) {
-		return VALIDITY_INVALID;
-	}
 	if (globalThis.CSS && globalThis.CSS.supports) {
 		let supported;
 		try {
@@ -153,6 +151,14 @@ function getValueValidity(property, value) {
 		return supported ? VALIDITY_VALID : VALIDITY_UNKNOWN;
 	}
 	const isVendorValue = Boolean(name && name.startsWith(VENDOR_PREFIX));
+	if (name && name.includes(ESCAPE_CHARACTER)) {
+		const decodedName = decodeIdentifier(name);
+		if (Array.from(decodedName).some(character => character < FIRST_PRINTABLE_CHARACTER)) {
+			return VALIDITY_INVALID;
+		}
+		value = cssTree.clone(value);
+		value.children.head.data.name = decodedName;
+	}
 	if (cssTree.find(value, node => node.type === FUNCTION_TYPE && decodeName(node.name) === VAR_FUNCTION_NAME)) {
 		return VALIDITY_VALID;
 	}
@@ -1139,8 +1145,8 @@ function collectDeclarationItemsForElement(element, docContext) {
 	return allDeclarations;
 
 	function addDeclaration(declaration, specificity, isInline, selector, order, proximity) {
-		const { property, value } = declaration.data;
-		if (value.type === VALUE_TYPE && hasChildNodes(value)) {
+		const { property, value, important } = declaration.data;
+		if (value.type === VALUE_TYPE && hasChildNodes(value) && !(typeof important == "string" && decodeIdentifier(important).toLowerCase() != IMPORTANT_KEYWORD)) {
 			const validity = getCachedValueValidity(property, value, docContext);
 			if (validity !== VALIDITY_INVALID) {
 				allDeclarations.push({
