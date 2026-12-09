@@ -120,6 +120,7 @@ const CSS_IMPORTANCE_NOT_IMPORTANT = 0;
 const CSS_IMPORTANCE_IMPORTANT = 1;
 const FIRST_PRINTABLE_CHARACTER = " ";
 const IMPORTANT_KEYWORD = "important";
+const SCOPE_AT_RULE_NAME = "scope";
 const ANONYMOUS_LAYER_PREFIX = "\u0000";
 const UNCERTAIN_LAYER_ORDER = null;
 const UNDECLARED_LAYER_POSITION = Infinity;
@@ -448,24 +449,24 @@ function collectStylesheetLayerOrder(cssRules, layerContext, docContext) {
 	for (let cssRule = cssRules.head; cssRule; cssRule = cssRule.next) {
 		const ruleData = cssRule.data;
 		if (ruleData.type === AT_RULE_TYPE && decodeName(ruleData.name) === LAYER_NAME) {
-			collectStylesheetLayerRule(ruleData, layerStack, conditionalStack, docContext);
+			collectStylesheetLayerRule(ruleData, layerStack, conditionalStack, docContext, layerContext.inStyleRule);
 		} else if (isImportRule(ruleData)) {
 			collectImportLayerOrder(ruleData, layerContext, docContext);
 		} else if (ruleData.type === AT_RULE_TYPE && hasChildNodes(ruleData.block)) {
 			const newConditionalStack = buildConditionalStack(conditionalStack, ruleData, docContext);
-			collectStylesheetLayerOrder(ruleData.block.children, { layerStack, conditionalStack: newConditionalStack }, docContext);
+			collectStylesheetLayerOrder(ruleData.block.children, { layerStack, conditionalStack: newConditionalStack, inStyleRule: layerContext.inStyleRule && decodeName(ruleData.name) !== SCOPE_AT_RULE_NAME }, docContext);
 		} else if (ruleData.type === RULE_TYPE && hasChildNodes(ruleData.block)) {
-			collectStylesheetLayerOrder(ruleData.block.children, layerContext, docContext);
+			collectStylesheetLayerOrder(ruleData.block.children, { layerStack, conditionalStack, inStyleRule: true }, docContext);
 		}
 	}
 }
 
-function collectStylesheetLayerRule(ruleData, layerStack, conditionalStack, docContext) {
+function collectStylesheetLayerRule(ruleData, layerStack, conditionalStack, docContext, inStyleRule) {
 	if (ruleData.block) {
 		const layerSegments = getLayerSegments(ruleData, docContext);
 		registerLayerDeclaration(layerStack, layerSegments, conditionalStack, docContext);
-		collectStylesheetLayerOrder(ruleData.block.children, { layerStack: [...layerStack, ...layerSegments], conditionalStack }, docContext);
-	} else if (ruleData.prelude) {
+		collectStylesheetLayerOrder(ruleData.block.children, { layerStack: [...layerStack, ...layerSegments], conditionalStack, inStyleRule }, docContext);
+	} else if (ruleData.prelude && !inStyleRule) {
 		getPreludeText(ruleData.prelude, docContext).split(PRELUDE_SEPARATOR).forEach(layerName => registerLayerDeclaration(layerStack, splitLayerName(layerName), conditionalStack, docContext));
 	}
 }

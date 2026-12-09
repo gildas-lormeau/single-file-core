@@ -22,16 +22,33 @@
  */
 
 
+import * as cssTree from "./../vendor/css-tree.js";
 import { decodeName } from "./css-identifier.js";
 
 const RULE_TYPE = "Rule";
 const AT_RULE_TYPE = "Atrule";
+const DECLARATION_TYPE = "Declaration";
+const EMPTY_NESTED_RULE = "&{}";
+const RULE_CONTEXT = "rule";
 const LEAF_AT_RULE_NAMES = ["font-face", "keyframes"];
 const REGEXP_VENDOR_PREFIX = /^-[^-]+-/;
 
 export {
-	getNestedChildren
+	getNestedChildren,
+	removeRule
 };
+
+function removeRule(cssRules, cssRule) {
+	if (testDeclaration(cssRule.prev) && testDeclaration(cssRule.next)) {
+		cssRules.replace(cssRule, cssRules.createItem(cssTree.parse(EMPTY_NESTED_RULE, { context: RULE_CONTEXT })));
+	} else {
+		cssRules.remove(cssRule);
+	}
+}
+
+function testDeclaration(item) {
+	return Boolean(item) && item.data.type == DECLARATION_TYPE;
+}
 
 function getNestedChildren(ruleData) {
 	if (ruleData.block && ruleData.block.children) {

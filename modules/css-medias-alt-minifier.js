@@ -23,7 +23,7 @@
 
 import * as cssTree from "./../vendor/css-tree.js";
 import { flatten } from "./../core/helper.js";
-import { getNestedChildren } from "./css-nested-rules.js";
+import { getNestedChildren, removeRule } from "./css-nested-rules.js";
 import {
 	parseMediaListSafe,
 	containsNotKeyword as utilContainsNotKeyword,
@@ -49,7 +49,7 @@ function process(stylesheets, { keepPrintStyleSheets } = {}) {
 		if (stylesheetInfo.stylesheet) {
 			if (matchesMediaType(stylesheetInfo.mediaText || MEDIA_ALL, keepPrintStyleSheets) && stylesheetInfo.stylesheet.children) {
 				const removedRules = processRules(stylesheetInfo.stylesheet.children, stats, keepPrintStyleSheets);
-				removedRules.forEach(({ cssRules, cssRule }) => cssRules.remove(cssRule));
+				removedRules.forEach(({ cssRules, cssRule }) => removeRule(cssRules, cssRule));
 			} else {
 				stylesheets.delete(key);
 				if (key.element) {
