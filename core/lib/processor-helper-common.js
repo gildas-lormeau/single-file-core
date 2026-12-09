@@ -68,6 +68,8 @@ const UNLINKED_IMAGE_TAG_NAMES = ["OBJECT", "EMBED"];
 const LINKED_IMAGES_CSP_SOURCES = " http: https:";
 const BASE64_DATA_URI_MARKER = ";base64,";
 const PNG_CONTENT_TYPE = "image/png";
+const DEFINED_PSEUDO_CLASS_NAME = "defined";
+const DEFINED_PSEUDO_CLASS_REPLACEMENT = ":not([data-single-file-undefined])";
 const JPEG_CONTENT_TYPE = "image/jpeg";
 const WEBP_CONTENT_TYPE = "image/webp";
 const PNG_SIGNATURE_LENGTH = 8;
@@ -436,12 +438,8 @@ class ProcessorHelperCommon {
 	replacePseudoClassDefined(stylesheet) {
 		cssTree.walk(stylesheet, {
 			enter: function (node, item, list) {
-				if (node.type == "PseudoClassSelector" && node.name == "defined") {
-					if (item.prev == null || item.prev.data.type == "Combinator" || item.prev.data.type == "WhiteSpace") {
-						list.replace(item, cssTree.parse("*", { context: "selector" }).children.head);
-					} else {
-						list.remove(item);
-					}
+				if (node.type == "PseudoClassSelector" && node.name.toLowerCase() == DEFINED_PSEUDO_CLASS_NAME) {
+					list.replace(item, cssTree.parse(DEFINED_PSEUDO_CLASS_REPLACEMENT, { context: "selector" }).children.head);
 				}
 			}
 		});
