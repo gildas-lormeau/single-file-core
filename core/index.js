@@ -656,14 +656,11 @@ class Processor {
 		}
 		await this.processorHelper.resizeCanvasImages(this.doc, this.options.canvases, this.options);
 		this.workStyleElement = this.doc.createElement("style");
-		this.doc.head.appendChild(this.workStyleElement);
 		this.onEventAttributeNames = new Set(getOnEventAttributeNames(this.doc));
 	}
 
 	finalize() {
-		if (this.workStyleElement.parentNode) {
-			this.workStyleElement.remove();
-		}
+		this.workStyleElement.remove();
 	}
 
 	async getPageData() {
@@ -958,7 +955,7 @@ class Processor {
 			});
 		}
 		if (this.options.adoptedStyleSheets && this.options.adoptedStyleSheets.length) {
-			const lastStylesheetElement = appendAdoptedStylesheets(this.doc.documentElement, this.options.adoptedStyleSheets, this.processorHelper, this.workStyleElement);
+			const lastStylesheetElement = appendAdoptedStylesheets(this.doc.documentElement, this.options.adoptedStyleSheets, this.processorHelper);
 			if (lastStylesheetElement !== null) {
 				const styleElement = this.doc.createElement("style");
 				styleElement.textContent = this.options.adoptedStyleSheets.join("\n");
@@ -2532,8 +2529,8 @@ function getPageDate(value, defaultDate) {
 	return value === undefined || isNaN(date.getTime()) ? defaultDate : date;
 }
 
-function appendAdoptedStylesheets(rootElement, adoptedStyleSheets, processorHelper, workStyleElement) {
-	const stylesheetElements = Array.from(rootElement.querySelectorAll(STYLESHEET_ELEMENTS_SELECTOR)).filter(element => element != workStyleElement && processorHelper.testStylesheetElement(element));
+function appendAdoptedStylesheets(rootElement, adoptedStyleSheets, processorHelper) {
+	const stylesheetElements = Array.from(rootElement.querySelectorAll(STYLESHEET_ELEMENTS_SELECTOR)).filter(element => processorHelper.testStylesheetElement(element));
 	const lastStylesheetElement = stylesheetElements[stylesheetElements.length - 1];
 	if (lastStylesheetElement && lastStylesheetElement.localName == "style" && !STYLESHEET_STATE_ATTRIBUTE_NAMES.some(attributeName => lastStylesheetElement.getAttribute(attributeName))) {
 		lastStylesheetElement.textContent = processorHelper.closeStylesheetContent(lastStylesheetElement.textContent) + "\n" + adoptedStyleSheets.join("\n");

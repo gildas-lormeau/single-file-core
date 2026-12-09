@@ -478,6 +478,10 @@ class ProcessorHelperCommon {
 	resolveStylesheetURLs(stylesheet, baseURI, workStylesheet, stylesheetReferrer, stylesheetReferrers) {
 		recoverFontFaceSources(stylesheet);
 		const urls = getUrlFunctions(stylesheet);
+		const workDocument = workStylesheet.ownerDocument;
+		if (urls.length && workDocument && workDocument.head) {
+			workDocument.head.appendChild(workStylesheet);
+		}
 		urls.map(urlNode => {
 			const originalResourceURL = urlNode.value;
 			let resourceURL = normalizeURL(originalResourceURL);
@@ -509,6 +513,7 @@ class ProcessorHelperCommon {
 				}
 			}
 		});
+		workStylesheet.remove();
 	}
 
 	async removeAlternativeFonts(doc, stylesheets, fonts, fontTests) {
