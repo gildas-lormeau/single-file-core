@@ -1014,7 +1014,7 @@ function getResourcesInfo(win, doc, element, options, data, elementHidden, compu
 		const imageData = {
 			currentSrc: elementHidden ?
 				EMPTY_RESOURCE :
-				(options.loadDeferredContent && element.getAttribute(LAZY_SRC_ATTRIBUTE_NAME)) || element.currentSrc
+				(options.loadDeferredContent && element.getAttribute(LAZY_SRC_ATTRIBUTE_NAME)) || getCurrentSrc(element)
 		};
 		if (!elementHidden && element.parentElement && element.parentElement.tagName.toUpperCase() == "PICTURE") {
 			imageData.sourceSize = getSourceSize(win, element.parentElement, imageData.currentSrc);
@@ -1552,6 +1552,28 @@ function getStylesheetsData(doc, markedElements) {
 		});
 		return contents;
 	}
+}
+
+function getCurrentSrc(element) {
+	let currentSrc = element.currentSrc;
+	if (currentSrc) {
+		const baseURI = element.ownerDocument.baseURI;
+		const url = removeURLHash(currentSrc);
+		const candidateURLs = [element.src, ...getSrcsetURLs(element.getAttribute("srcset"), baseURI)];
+		if (element.parentElement && element.parentElement.tagName.toUpperCase() == "PICTURE") {
+			element.parentElement.querySelectorAll(":scope > source").forEach(sourceElement => candidateURLs.push(...getSrcsetURLs(sourceElement.getAttribute("srcset"), baseURI)));
+		}
+		const hashes = new Set(candidateURLs.filter(candidateURL => candidateURL && removeURLHash(candidateURL) == url).map(candidateURL => candidateURL.substring(url.length)));
+		if (hashes.size == 1) {
+			currentSrc = url + Array.from(hashes)[0];
+		}
+	}
+	return currentSrc;
+}
+
+function removeURLHash(url) {
+	const hashIndex = url.indexOf("#");
+	return hashIndex == -1 ? url : url.substring(0, hashIndex);
 }
 
 function getSourceSize(win, pictureElement, currentSrc) {

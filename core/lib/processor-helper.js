@@ -77,7 +77,7 @@ import {
 	resizeImage,
 	toDataURI,
 	getURLHash,
-	getSVGFragmentContent
+	getSVGFragment
 } from "./processor-helper-common.js";
 
 export {
@@ -556,9 +556,9 @@ function getProcessorHelperClass(utilInstance) {
 			if (this.testEmptyResource(content)) {
 				return "";
 			}
-			const name = "images/" + indexResource + extension;
-			resources.images.set(indexResource, { name, content, extension, contentType, url: resourceURL });
-			return serializeSrcset([Object.assign({}, srcsetValue, { url: name })]);
+			const imageResource = getImageResource(content, indexResource, extension, getURLHash(srcsetValue.url));
+			resources.images.set(imageResource.key, { name: imageResource.name, content: imageResource.content, extension, contentType, url: resourceURL });
+			return serializeSrcset([Object.assign({}, srcsetValue, { url: imageResource.urlValue })]);
 		}
 
 		testEmptyResource(resource) {
@@ -817,12 +817,12 @@ function replaceResourceName(urlNode, canonicalNames) {
 function getImageResource(content, indexResource, extension, hash) {
 	const name = "images/" + indexResource + extension;
 	if (hash && extension == SVG_EXTENSION) {
-		const fragmentContent = getSVGFragmentContent(new TextDecoder().decode(content), hash);
+		const { content: fragmentContent, hashUsed } = getSVGFragment(content, hash);
 		if (fragmentContent) {
 			const fragmentName = "images/" + indexResource + "-" + hash.substring(1).replace(/[^\w-]/g, "_") + extension;
 			return { content: new TextEncoder().encode(fragmentContent), key: indexResource + hash, name: fragmentName, urlValue: fragmentName };
 		} else {
-			return { content, key: indexResource, name, urlValue: name + hash };
+			return { content, key: indexResource, name, urlValue: hashUsed ? name + hash : name };
 		}
 	}
 	return { content, key: indexResource, name, urlValue: name };

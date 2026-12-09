@@ -401,9 +401,11 @@ function getProcessorHelperClass(utilInstance) {
 						let { content, indexResource, duplicate } = await batchRequest.addURL(resourceURL, { asBinary: true, expectedType: "image", groupDuplicates: options.groupDuplicateImages, ...getStylesheetReferrer(resourceURL, options) });
 						if (!originalResourceURL.startsWith("#")) {
 							const hash = getURLHash(originalResourceURL);
-							const svgFragment = Boolean(hash) && content.startsWith(PREFIX_DATA_URI_IMAGE_SVG);
-							if (svgFragment) {
-								content = await getSVGFragmentDataURI(content, hash);
+							let svgFragment = false;
+							if (hash && content.startsWith(PREFIX_DATA_URI_IMAGE_SVG)) {
+								const fragmentContent = await getSVGFragmentDataURI(content, hash);
+								svgFragment = fragmentContent != content;
+								content = fragmentContent;
 							}
 							const maxSizeDuplicateImages = options.maxSizeDuplicateImages || SINGLE_FILE_VARIABLE_MAX_SIZE;
 							if (!svgFragment && duplicate && options.groupDuplicateImages && util.getContentSize(content) < maxSizeDuplicateImages) {
@@ -544,10 +546,14 @@ function getProcessorHelperClass(utilInstance) {
 		}
 
 		async processImageSrcset(resourceURL, srcsetValue, resources, batchRequest, resourceElement) {
-			const { content } = await batchRequest.addURL(resourceURL, { asBinary: true, expectedType: "image", referrerPolicy: getReferrerPolicy(resourceElement) });
+			let { content } = await batchRequest.addURL(resourceURL, { asBinary: true, expectedType: "image", referrerPolicy: getReferrerPolicy(resourceElement) });
 			const forbiddenPrefixFound = PREFIXES_FORBIDDEN_DATA_URI.filter(prefixDataURI => content.startsWith(prefixDataURI)).length;
 			if (forbiddenPrefixFound || this.testEmptyResource(content)) {
 				return "";
+			}
+			const hash = getURLHash(srcsetValue.url);
+			if (hash && content.startsWith(PREFIX_DATA_URI_IMAGE_SVG)) {
+				content = await getSVGFragmentDataURI(content, hash);
 			}
 			return serializeSrcset([Object.assign({}, srcsetValue, { url: content })]);
 		}
