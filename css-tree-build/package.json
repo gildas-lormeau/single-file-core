@@ -2,7 +2,7 @@
 	"name": "single-file-core-css-tree-build",
 	"private": true,
 	"type": "module",
-	"description": "Rebuilds ../vendor/css-tree.js from the css-tree sources with the url() decoding fix",
+	"description": "Rebuilds ../vendor/css-tree.js from the css-tree sources with the url() decoding fix and the nested grouping at-rules fix",
 	"scripts": {
 		"build": "node build.js"
 	},

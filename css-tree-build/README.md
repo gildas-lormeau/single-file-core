@@ -2,7 +2,7 @@
 
 [`../vendor/css-tree.js`](../vendor/css-tree.js) is a custom build of
 [@eslint/css-tree](https://www.npmjs.com/package/@eslint/css-tree), the ESLint
-fork of [css-tree](https://www.npmjs.com/package/css-tree), with one patch
+fork of [css-tree](https://www.npmjs.com/package/css-tree), with two patches
 applied to the npm sources. The fork is installed under the `css-tree` alias in
 `package.json`. It is maintained where upstream is not, and it parses nested
 rules that upstream 3.2.1 kept as raw text.
@@ -17,6 +17,17 @@ SingleFile then fetched as a relative URL and replaced with an empty
 resource. The patch stops the trim at an escaped whitespace, an odd number
 of backslashes before it, and appends in the special case instead of
 replacing. Reported upstream as https://github.com/csstree/csstree/issues/380.
+
+`lib/syntax/atrule/container.js`, `scope.js`, `starting-style.js` and
+`supports.js`: the block of these at-rules is parsed with nested rules when
+the at-rule is inside a style rule, as `media.js` and `layer.js` already do.
+Without it, `.s { @supports (color: red) { em :not(#i3) { color: red } } }`
+gave a declaration named `em` with a raw value, generated as
+`em:not(#i3) { color: red }`: the descendant combinator was lost and the rule
+applied to another element in the saved page. Reported as
+https://github.com/eslint/csstree/issues/175; the patch is the source change
+of https://github.com/eslint/csstree/pull/188, approved and not merged when
+it was taken (2026-12-09). Drop it once a release of the fork has it.
 
 Three earlier patches are gone since 4.1.4, which has them: the token offset
 field widened from 24 to 27 bits (a stylesheet larger than 16MB never finished
@@ -59,6 +70,6 @@ patch. The same guard catches that too, and did when the second
    (`npm:@eslint/css-tree@<version>`) and run `npm install`.
 2. Run `npm run build`. If the build fails because the patched file changed,
    review the patch in `build.js` against the new sources (or drop it once
-   upstream has the `url()` decoding fix).
+   upstream has the fix).
 3. Commit the regenerated `../vendor/css-tree.js` together with the changes in
    this directory.

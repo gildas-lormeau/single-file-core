@@ -19,7 +19,18 @@ const PATCHES = [
 			],
 			["decoded = str.substr(i + 1);", "decoded += str.substr(i + 1);", 1]
 		]
-	}
+	},
+	...["container", "scope", "starting-style", "supports"].map(atruleName => ({
+		name: "nested rules in @" + atruleName,
+		file: new RegExp("[/\\\\]css-tree[/\\\\].*[/\\\\]atrule[/\\\\]" + atruleName + "\\.js$"),
+		replacements: [
+			[
+				"        block(nested = false) {\n            return this.Block(nested);",
+				"        block(nested = false, { allowNestedRules = false } = {}) {\n            return this.Block(nested, { allowNestedRules });",
+				1
+			]
+		]
+	}))
 ];
 
 function applyPatch(patch, source) {
@@ -65,6 +76,8 @@ const banner = [
 	`// ${name} ${version} (https://github.com/eslint/csstree), bundled by css-tree-build/build.js`,
 	"// with url() decoding keeping an escaped whitespace at the end of the value",
 	"// (the decoder trimmed it and lost everything before the escape)",
+	"// and with style rules parsed inside @container, @scope, @starting-style and @supports",
+	"// nested in a style rule (https://github.com/eslint/csstree/pull/188)",
 	"",
 	"/*",
 	readFileSync(licensePath, "utf8").trim().split("\n").map(line => (" * " + line).trimEnd()).join("\n"),
