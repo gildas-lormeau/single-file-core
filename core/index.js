@@ -979,7 +979,9 @@ class Processor {
 					parentElement = parentElement.parentElement;
 				}
 			});
-			this.removeUnselectedElements();
+			if (!this.options.selected) {
+				this.removeUnselectedElements();
+			}
 		}
 
 		function markElement(element) {

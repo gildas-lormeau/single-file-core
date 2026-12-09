@@ -52,6 +52,19 @@ let failed = false;
 	check("control: nothing changes without the option", content.includes("top</header>") && content.includes("related") && content.includes("bottom</footer>") && !content.includes("visibility") && !content.includes("sf-unselected"), true);
 }
 
+{
+	// With a selection marked by the content script and a selector, both are saved. The selector pass
+	// used to remove the unselected elements and the marks with them, and the pass of the selection,
+	// which runs next, then found no mark at all and hid the whole page.
+	const page = html("<header>top</header><article " + SELECTED + "><p " + SELECTED + ">marked text</p></article><div id=\"picked\">picked text</div><footer>bottom</footer>");
+	const content = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, selected: true, selectedElementsSelector: "#picked" });
+	check("with a marked selection too, the marked content is kept", content.includes("marked text"), true);
+	check("and the element matching the selector", content.includes("picked text"), true);
+	check("what comes before both is hidden and emptied", /<header[^>]*class="sf-unselected"/.test(content) && !content.includes("top"), true);
+	check("what comes after both is removed", content.includes("bottom"), false);
+	check("the marks are removed", content.includes(SELECTED), false);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
