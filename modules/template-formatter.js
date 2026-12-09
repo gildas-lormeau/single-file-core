@@ -330,6 +330,8 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			setOption(options, "second", second);
 			if (hour12 == "true" || hour12 == "false") {
 				options.hour12 = hour12 == "true";
+			} else if (!dayPeriod || dayPeriod == " ") {
+				options.hour12 = false;
 			}
 			setOption(options, "timeZone", timeZone);
 			setOption(options, "fractionalSecondDigits", fractionalSecondDigits);

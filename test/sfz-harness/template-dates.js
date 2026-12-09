@@ -7,8 +7,10 @@
 // "%date-locale<en-US>" used to give three nested folders. In an infobar no value has its slashes
 // replaced any more: {page-title} and {date-locale} used to be shown as "My_Title" and "3_1_2020".
 // The variables named "-flat" stay flat everywhere.
-// %datetime-custom leaves the choice between the 12-hour and the 24-hour clock to the locale
-// unless hour12 says so: it used to force the 24-hour clock, which also disabled day-period.
+// %datetime-custom uses the 24-hour clock unless hour12 says otherwise or a day period is asked
+// for. It used to force the 24-hour clock in every case, which disabled day-period; then it left
+// the choice to the locale, and the en-US file names went from "15:30:05" to "03:30:05 PM" and no
+// longer sorted with the older ones.
 
 globalThis.window = globalThis;
 globalThis.document = {};
@@ -51,7 +53,8 @@ check("a custom date in an infobar", await format("%datetime-custom<en-US|numeri
 check("a custom date in a file name", await format("%datetime-custom<en-US|numeric|2-digit|2-digit| | | | | |UTC>"), "02_29_2020");
 check("a custom date without slashes", await format("%datetime-custom<en-US|numeric|long|numeric|long| | | | |UTC>"), "Saturday, February 29, 2020");
 
-check("the clock of a 12-hour locale", await format("%datetime-custom<en-US| | | | |numeric|2-digit| | |UTC>"), "3:30 PM");
+check("the 24-hour clock by default in a 12-hour locale", await format("%datetime-custom<en-US| | | | |numeric|2-digit| | |UTC>"), "15:30");
+check("with seconds, as in the file names saved before", await format("%datetime-custom<en-US| | | | |2-digit|2-digit|2-digit| |UTC>"), "15:30:05");
 check("the clock of a 24-hour locale", await format("%datetime-custom<fr-FR| | | | |numeric|2-digit| | |UTC>"), "15:30");
 check("the 24-hour clock asked for", await format("%datetime-custom<en-US| | | | |numeric|2-digit| |false|UTC>"), "15:30");
 check("the 12-hour clock asked for", await format("%datetime-custom<fr-FR| | | | |numeric|2-digit| |true|UTC>"), "3:30 PM");
