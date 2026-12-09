@@ -19,7 +19,9 @@ const STYLES =
 	":defined > .child { color: red; }" +
 	"x-fourth:DEFINED { color: red; }" +
 	"x-fifth:not(:defined) { color: red; }" +
-	"x-sixth { color: red; } x-sixth { color: blue; }";
+	"x-sixth { color: red; } x-sixth { color: blue; }" +
+	"x-seventh::part(a):defined { color: red; }" +
+	"x-eighth:defined::part(a) { color: red; }";
 const PAGE = html(
 	"<style>" + STYLES + "</style>" +
 	"<x-first>1</x-first><x-second>2</x-second><div class=\"parent\"><x-third>3</x-third></div>" +
@@ -43,6 +45,15 @@ for (const removeUnusedStyles of [true, false]) {
 	check(":not(:defined) still matches nothing and is removed", content.includes("x-fifth:not"), false);
 	check("control: an overridden rule of the same weight is removed", content.includes("x-sixth{color:red}"), false);
 	check("control: the rule overriding it is kept", content.includes("x-sixth{color:blue}"), true);
+}
+
+{
+	// Only a few pseudo-classes may follow a pseudo-element: Chrome 158 answers true to
+	// CSS.supports("selector(x-el::part(a):defined)") and false with :not([attribute]) in its place,
+	// so the replacement would make the saved page drop the whole rule. There :defined is removed.
+	const content = compact(await capture(RESOURCES, { url: PAGE_URL, content: PAGE, removeUnusedStyles: false, compressCSS: true }));
+	check("after a pseudo-element, :defined is removed", content.includes("x-seventh::part(a){color:red}"), true);
+	check("before a pseudo-element, it is replaced", content.includes("x-eighth" + REPLACEMENT + "::part(a){color:red}"), true);
 }
 
 if (failed) {

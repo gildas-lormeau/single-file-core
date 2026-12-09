@@ -439,7 +439,11 @@ class ProcessorHelperCommon {
 		cssTree.walk(stylesheet, {
 			enter: function (node, item, list) {
 				if (node.type == "PseudoClassSelector" && node.name.toLowerCase() == DEFINED_PSEUDO_CLASS_NAME) {
-					list.replace(item, cssTree.parse(DEFINED_PSEUDO_CLASS_REPLACEMENT, { context: "selector" }).children.head);
+					if (testPseudoElementPrecedes(item)) {
+						list.remove(item);
+					} else {
+						list.replace(item, cssTree.parse(DEFINED_PSEUDO_CLASS_REPLACEMENT, { context: "selector" }).children.head);
+					}
 				}
 			}
 		});
@@ -1061,6 +1065,17 @@ function isDataURL(url) {
 function getURLHash(url) {
 	const hashMatch = url && !isDataURL(url) && url.match(REGEXP_URL_HASH);
 	return hashMatch ? hashMatch[0] : "";
+}
+
+function testPseudoElementPrecedes(item) {
+	let previousItem = item.prev;
+	while (previousItem && previousItem.data.type != "Combinator") {
+		if (previousItem.data.type == "PseudoElementSelector") {
+			return true;
+		}
+		previousItem = previousItem.prev;
+	}
+	return false;
 }
 
 function insertReferencedElement(doc, resourceElement, element) {
