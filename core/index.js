@@ -210,6 +210,8 @@ class Runner {
 		this.options.stylesheetReferrers = new Map();
 		if (this.options.applyPrintStylesheets) {
 			this.options.removeHiddenElements = false;
+			delete this.options.usedFonts;
+			delete this.options.usedFontsCharacters;
 		}
 		if (root && !this.options.saveFilenameTemplateData && (this.options.openEditor || /{digest-sha-\d/.test(this.options.filenameTemplate))) {
 			this.options.saveFilenameTemplateData = true;
@@ -227,8 +229,10 @@ class Runner {
 			this.options.images = docData.images;
 			this.options.posters = docData.posters;
 			this.options.videos = docData.videos;
-			this.options.usedFonts = docData.usedFonts;
-			this.options.usedFontsCharacters = docData.usedFontsCharacters;
+			if (!this.options.applyPrintStylesheets) {
+				this.options.usedFonts = docData.usedFonts;
+				this.options.usedFontsCharacters = docData.usedFontsCharacters;
+			}
 			this.options.shadowRoots = docData.shadowRoots;
 			this.options.referrer = docData.referrer;
 			this.options.adoptedStyleSheets = docData.adoptedStyleSheets;
@@ -2014,8 +2018,10 @@ class Processor {
 			options.images = frameData.images;
 			options.posters = frameData.posters;
 			options.videos = frameData.videos;
-			options.usedFonts = frameData.usedFonts;
-			options.usedFontsCharacters = frameData.usedFontsCharacters;
+			if (!options.applyPrintStylesheets) {
+				options.usedFonts = frameData.usedFonts;
+				options.usedFontsCharacters = frameData.usedFontsCharacters;
+			}
 			options.shadowRoots = frameData.shadowRoots;
 			options.scrollPosition = frameData.scrollPosition;
 			options.scrolling = frameData.scrolling;

@@ -76,6 +76,27 @@ const processor = createProcessor({ [PAGE_URL]: { body: HIDDEN_PAGE } }, { url: 
 await processor.run();
 check("hidden elements are kept when the class is used directly", /data-kept/.test((await processor.getPageData()).content), true);
 
+// The fonts: the list of the fonts the browser drew is taken on the screen, where a font named by
+// a print rule alone is not drawn. The rule was rewritten to apply and its font was removed as
+// unused, so the text of the saved page fell back to another font. With the option the list is
+// not used: it describes another rendering
+{
+	const FONT_URL = "https://example.com/font.woff2";
+	const face = name => "@font-face{font-family:\"" + name + "\";src:url(" + FONT_URL + "?" + name + ") format(\"woff2\")}";
+	const content = page("<style>" + face("PrintFont") + face("ScreenFont") + "@media print{p{font-family:\"PrintFont\"}}a{font-family:\"ScreenFont\"}</style>");
+	// the list of the drawn fonts names the families in lower case
+	const countFaces = async options => {
+		const saved = await capture({
+			[PAGE_URL]: { body: content },
+			[FONT_URL + "?PrintFont"]: { body: new Uint8Array(512).fill(65), contentType: "font/woff2" },
+			[FONT_URL + "?ScreenFont"]: { body: new Uint8Array(512).fill(66), contentType: "font/woff2" }
+		}, { url: PAGE_URL, content, removeUnusedStyles: false, removeUnusedFonts: true, usedFonts: [["screenfont", "400", "normal", "normal", "100%"]], ...options });
+		return Array.from(saved.matchAll(/@font-face\s*\{/g)).length;
+	};
+	check("the font of a print rule is kept with the option", await countFaces({ applyPrintStylesheets: true }), 2);
+	check("control: without the option it is removed as unused", await countFaces({}), 1);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
