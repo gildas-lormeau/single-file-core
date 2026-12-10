@@ -788,7 +788,8 @@ class Processor {
 		if (invalidNesting) {
 			const scriptElement = this.doc.createElement("script");
 			scriptElement.textContent = `(${util.getFixInvalidNestingSource()})(document, "${util.NESTING_TRACK_ID_ATTRIBUTE_NAME}");`;
-			this.doc.body.appendChild(scriptElement);
+			const embeddedScriptElement = this.embeddedScriptElement;
+			this.doc.body.insertBefore(scriptElement, embeddedScriptElement && embeddedScriptElement.parentNode == this.doc.body ? embeddedScriptElement : null);
 		}
 		let content = util.serialize(this.doc, this.options.compressHTML);
 		if (invalidNesting) {
@@ -2363,6 +2364,7 @@ class Processor {
 		const scriptElement = this.doc.createElement("script");
 		scriptElement.textContent = this.options.embeddedScript;
 		(this.doc.body || this.doc.documentElement).appendChild(scriptElement);
+		this.embeddedScriptElement = scriptElement;
 	}
 
 	resetZoomLevel() {

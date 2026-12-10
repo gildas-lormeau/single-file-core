@@ -40,6 +40,18 @@ let failed = false;
 	check("control: nothing is inserted with an empty value", /<script>[^<]/.test(content), false);
 }
 
+// A nesting the HTML parser cannot reproduce is repaired by a script of the saved page (see
+// nesting-repair.js). That script was appended after the code of the user, which then ran on the
+// page before the repair: on a page with a link inside a link it counted no nested link (seen in
+// Chrome and Firefox). The repair goes first, the code of the user stays last.
+{
+	const page = html("<div><a href=\"#1\" data-sf-nesting-track-id=\"1.1\">outer <a href=\"#2\" data-sf-nesting-track-id=\"1.1.1\">inner</a></a></div>");
+	const content = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, blockScripts: true, embeddedScript: CODE });
+	check("the page gets the repair script", content.includes("fixInvalidNesting"), true);
+	check("which runs before the code", content.indexOf("fixInvalidNesting") < content.indexOf(CODE), true);
+	check("and the code is still the last element of the body", content.replace(/\s+$/, "").endsWith("<script>" + CODE + "</script></body></html>"), true);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
