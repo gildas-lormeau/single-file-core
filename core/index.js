@@ -1865,7 +1865,7 @@ class Processor {
 			if (content) {
 				const shadowRootElement = styleElement.closest(SHADOWROOT_SELECTOR);
 				const hostElement = shadowRootElement && shadowRootElement.parentElement;
-				const groupKey = (hostElement ? hostElement.localName : "") + STYLESHEET_GROUP_KEY_SEPARATOR + content;
+				const groupKey = (hostElement ? hostElement.localName : "") + STYLESHEET_GROUP_KEY_SEPARATOR + (this.options.applyPrintStylesheets ? styleElement.getAttribute("media") || "" : "") + STYLESHEET_GROUP_KEY_SEPARATOR + content;
 				if (!styleElementGroups.has(groupKey)) {
 					styleElementGroups.set(groupKey, []);
 				}

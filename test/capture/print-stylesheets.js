@@ -76,6 +76,20 @@ const processor = createProcessor({ [PAGE_URL]: { body: HIDDEN_PAGE } }, { url: 
 await processor.run();
 check("hidden elements are kept when the class is used directly", /data-kept/.test((await processor.getPageData()).content), true);
 
+// Style elements with the same content are processed once and the others are copies of the first:
+// a copy has no parsed stylesheet, so its media was neither rewritten nor used to remove it. Of
+// two identical screen sheets one stayed, with its rule applying
+check("two identical screen style elements are both removed", await element("<style media=\"screen\">" + RULE + "</style><style media=\"screen\">" + RULE + "</style><style>a{color:red}</style>"), "<style>a{color:red}</style>");
+check("two identical print style elements both apply everywhere", await element("<style media=\"print\">" + RULE + "</style><style media=\"print\">" + RULE + "</style>"), "<style media=\"all\">" + RULE + "</style><style media=\"all\">" + RULE + "</style>");
+check("a print copy of a screen style element keeps the rewritten rules", await element("<style media=\"print\">@media print{" + RULE + "}</style><style media=\"screen\">@media print{" + RULE + "}</style>"), "<style media=\"all\">@media all{" + RULE + "}</style>");
+check("a screen copy of a print style element is removed", await element("<style media=\"screen\">@media print{" + RULE + "}</style><style media=\"print\">@media print{" + RULE + "}</style>"), "<style media=\"all\">@media all{" + RULE + "}</style>");
+
+// a media type can be written with escapes: it was not recognised, so the print rule did not apply
+// and the screen rule did
+check("an escaped print type applies everywhere", await style("@media pr\\69 nt{" + RULE + "}"), "@media all{" + RULE + "}");
+check("an escaped screen type is removed", await style("@media scr\\65 en{" + RULE + "}a{color:red}"), "a{color:red}");
+check("an escaped type in the media of an element", await element("<style media=\"scr\\65 en\">" + RULE + "</style><style>a{color:red}</style>"), "<style>a{color:red}</style>");
+
 // The fonts: the list of the fonts the browser drew is taken on the screen, where a font named by
 // a print rule alone is not drawn. The rule was rewritten to apply and its font was removed as
 // unused, so the text of the saved page fell back to another font. With the option the list is

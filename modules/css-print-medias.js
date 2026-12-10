@@ -44,12 +44,12 @@ function process(stylesheets) {
 		}
 	});
 	stylesheets.forEach((stylesheetInfo, key) => {
-		if (stylesheetInfo.stylesheet) {
-			if (key.urlNode) {
+		if (key.urlNode) {
+			if (stylesheetInfo.stylesheet) {
 				processImportedStylesheet(stylesheetInfo, key);
-			} else if (stylesheetInfo.mediaText) {
-				processStylesheetElement(stylesheets, stylesheetInfo, key);
 			}
+		} else if (stylesheetInfo.mediaText) {
+			processStylesheetElement(stylesheets, stylesheetInfo, key);
 		}
 	});
 }
@@ -111,7 +111,7 @@ function processStylesheetElement(stylesheets, stylesheetInfo, key) {
 function processMediaQueryList(mediaQueryList) {
 	mediaQueryList.children.forEach(mediaQuery => {
 		if (mediaQuery.type == MEDIA_QUERY_TYPE && mediaQuery.mediaType) {
-			const mediaType = mediaQuery.mediaType.toLowerCase();
+			const mediaType = cssTree.ident.decode(mediaQuery.mediaType).toLowerCase();
 			const negated = Boolean(mediaQuery.modifier) && mediaQuery.modifier.toLowerCase() == MODIFIER_NOT;
 			if (mediaType == MEDIA_PRINT) {
 				mediaQuery.mediaType = MEDIA_ALL;
