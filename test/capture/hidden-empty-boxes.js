@@ -33,6 +33,10 @@ document.body.innerHTML = `
 	<div id="absolute-opacity" style="position:absolute;opacity:0"><span id="absolute-opacity-content" style="visibility:visible">removed</span></div>
 	<div id="fixed-visibility" style="position:fixed;visibility:hidden"><span id="fixed-visibility-content">removed</span></div>
 	<div id="absolute-visible-child" style="position:absolute;visibility:hidden"><p><span id="visible-content" style="visibility:visible">kept</span></p><span id="hidden-sibling">hidden</span></div>
+	<div id="absolute-counter" style="position:absolute;visibility:hidden;counter-increment:step 5"></div>
+	<div id="absolute-counter-reset" style="position:absolute;opacity:0;counter-reset:step"></div>
+	<div id="absolute-anchor" style="position:absolute;visibility:hidden;anchor-name:--anchor"></div>
+	<div id="absolute-none" style="position:absolute;visibility:hidden;counter-increment:none"></div>
 `;
 
 helper.preProcessDoc(document, window, { removeHiddenElements: true });
@@ -48,6 +52,14 @@ check("its content is marked removed", marked("fixed-visibility-content", REMOVE
 check("with a visible descendant it is not marked hidden", marked("absolute-visible-child", HIDDEN), false);
 check("the visible descendant is not marked removed", marked("visible-content", REMOVED), false);
 check("nor is its hidden sibling, which takes no room and shows nothing", marked("hidden-sibling", REMOVED), false);
+// A box that shows nothing and takes no room can still be read by the rest of the page: it steps or
+// resets a counter, or it is the anchor another box is positioned against. Removed, the numbers
+// after it changed (5 live, 0 saved) and the anchored box went back to the corner of the page
+// (measured in Chrome 158 and Firefox 161, 2026-12-10).
+check("an invisible empty box stepping a counter is not marked hidden", marked("absolute-counter", HIDDEN), false);
+check("one resetting a counter neither", marked("absolute-counter-reset", HIDDEN), false);
+check("one naming an anchor neither", marked("absolute-anchor", HIDDEN), false);
+check("control: counter-increment:none changes nothing", marked("absolute-none", HIDDEN), true);
 
 if (failed) {
 	console.log("FAILED");

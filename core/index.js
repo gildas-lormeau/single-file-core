@@ -137,6 +137,7 @@ const STAGES = [{
 	]
 }, {
 	sequential: [
+		{ action: "restoreHiddenElementsContent" },
 		{ option: "applyPrintStylesheets", action: "applyPrintStylesheets" },
 		{ option: "removeUnusedStyles", action: "removeUnusedStyles" },
 		{ option: "removeAlternativeMedias", action: "removeAlternativeMedias" },
@@ -520,6 +521,11 @@ const SLOT_NAME_PREFIX = "single-file-slot-";
 const UNASSIGNED_SLOT_NAME = SLOT_NAME_PREFIX + "unassigned";
 const SLOT_NAME_SEPARATOR = "-";
 const SCRIPT_OPTIONS = "data-single-file-options";
+const SINGLE_FILE_ATTRIBUTE_PREFIX = "data-single-file-";
+const RELATIONAL_PSEUDO_CLASS_NAME = "has";
+const HIDDEN_ELEMENT_CLASS_NAME = "sf-hidden";
+const HIDDEN_CONTENT_REMOVED_TAG_NAMES = ["script", "style", "link", "template", "noscript"];
+const HIDDEN_CONTENT_REMOVED_ATTRIBUTE_NAMES = ["src", "srcset", "srcdoc", "sizes", "poster", "data", "background", "style", "value"];
 const STYLESHEET_ELEMENTS_SELECTOR = "style, link[rel*=stylesheet]:not([disabled])";
 const DISABLED_TITLED_STYLESHEET_SELECTOR = "link[rel*=stylesheet][title][disabled]";
 const STYLESHEET_STATE_ATTRIBUTE_NAMES = ["media", "title"];
@@ -1596,7 +1602,7 @@ class Processor {
 		this.stats.set("discarded", "hidden elements", removedElements.length);
 		this.stats.set("processed", "hidden elements", removedElements.length);
 		if (hiddenElements.length) {
-			const className = "sf-hidden";
+			const className = HIDDEN_ELEMENT_CLASS_NAME;
 			const stylesheetContent = "." + className + "{display:none!important}";
 			let foundStylesheet = false;
 			this.doc.querySelectorAll("style").forEach(styleElement => {
@@ -1619,7 +1625,32 @@ class Processor {
 				}
 			});
 		}
-		removedElements.forEach(element => element.remove());
+		this.hiddenContents = [];
+		removedElements.forEach(element => {
+			if (element.parentNode && !(element.parentElement && element.parentElement.closest("[" + util.REMOVED_CONTENT_ATTRIBUTE_NAME + "]"))) {
+				const placeholderNode = this.doc.createComment("");
+				element.replaceWith(placeholderNode);
+				this.hiddenContents.push({ element, placeholderNode });
+			}
+		});
+	}
+
+	restoreHiddenElementsContent() {
+		if (this.hiddenContents && this.hiddenContents.length) {
+			let contentTested = false;
+			this.stylesheets.forEach(stylesheetInfo => {
+				contentTested = contentTested || Boolean(stylesheetInfo.stylesheet && cssTree.find(stylesheetInfo.stylesheet, testRelationalPseudoClass));
+			});
+			this.hiddenContents.forEach(({ element, placeholderNode }) => {
+				if (contentTested) {
+					cleanHiddenContent(element);
+					placeholderNode.replaceWith(element);
+				} else {
+					placeholderNode.remove();
+				}
+			});
+		}
+		this.hiddenContents = null;
 	}
 
 	removeUnusedSymbols() {
@@ -2389,6 +2420,32 @@ function normalizeURL(url) {
 		return url;
 	} else {
 		return url.split("#")[0];
+	}
+}
+
+function testRelationalPseudoClass(node) {
+	return node.type == "PseudoClassSelector" && node.name.toLowerCase() == RELATIONAL_PSEUDO_CLASS_NAME;
+}
+
+function cleanHiddenContent(element) {
+	Array.from(element.childNodes).forEach(childNode => {
+		if (childNode.nodeType == 1 && !HIDDEN_CONTENT_REMOVED_TAG_NAMES.includes(childNode.localName)) {
+			cleanHiddenContent(childNode);
+		} else {
+			childNode.remove();
+		}
+	});
+	Array.from(element.attributes).forEach(({ name }) => {
+		if (HIDDEN_CONTENT_REMOVED_ATTRIBUTE_NAMES.includes(name.toLowerCase()) || name.startsWith(SINGLE_FILE_ATTRIBUTE_PREFIX)) {
+			element.removeAttribute(name);
+		}
+	});
+	if (element.localName == "svg") {
+		Array.from(element.childNodes).forEach(childNode => childNode.remove());
+	}
+	element.classList.remove(HIDDEN_ELEMENT_CLASS_NAME);
+	if (!element.classList.length) {
+		element.removeAttribute("class");
 	}
 }
 
