@@ -524,6 +524,7 @@ const SCRIPT_OPTIONS = "data-single-file-options";
 const SINGLE_FILE_ATTRIBUTE_PREFIX = "data-single-file-";
 const RELATIONAL_PSEUDO_CLASS_NAME = "has";
 const HIDDEN_ELEMENT_CLASS_NAME = "sf-hidden";
+const HIDDEN_UNTIL_FOUND_VALUE = "until-found";
 const HIDDEN_CONTENT_REMOVED_TAG_NAMES = ["script", "style", "link", "template", "noscript"];
 const HIDDEN_CONTENT_REMOVED_ATTRIBUTE_NAMES = ["src", "srcset", "srcdoc", "sizes", "poster", "data", "background", "style", "value"];
 const STYLESHEET_ELEMENTS_SELECTOR = "style, link[rel*=stylesheet]:not([disabled])";
@@ -1602,9 +1603,18 @@ class Processor {
 		const removedElements = this.doc.querySelectorAll("[" + util.REMOVED_CONTENT_ATTRIBUTE_NAME + "]");
 		this.stats.set("discarded", "hidden elements", removedElements.length);
 		this.stats.set("processed", "hidden elements", removedElements.length);
-		if (hiddenElements.length) {
-			const className = HIDDEN_ELEMENT_CLASS_NAME;
-			const stylesheetContent = "." + className + "{display:none!important}";
+		const classedElements = Array.from(hiddenElements).filter(element => {
+			if (element.style.getPropertyValue("display") == "none") {
+				return false;
+			} else if (element.style.getPropertyPriority("display") == "important") {
+				element.style.setProperty("display", "none", "important");
+				return false;
+			} else {
+				return !testHiddenByMarkup(element) && !(element.parentElement && element.parentElement.closest("[" + util.HIDDEN_CONTENT_ATTRIBUTE_NAME + "]"));
+			}
+		});
+		if (classedElements.length) {
+			const stylesheetContent = "." + HIDDEN_ELEMENT_CLASS_NAME + "{display:none!important}";
 			let foundStylesheet = false;
 			this.doc.querySelectorAll("style").forEach(styleElement => {
 				if (styleElement.textContent == stylesheetContent) {
@@ -1616,15 +1626,7 @@ class Processor {
 				styleElement.textContent = stylesheetContent;
 				this.doc.head.appendChild(styleElement);
 			}
-			hiddenElements.forEach(element => {
-				if (element.style.getPropertyValue("display") != "none") {
-					if (element.style.getPropertyPriority("display") == "important") {
-						element.style.setProperty("display", "none", "important");
-					} else if (!element.classList.contains(className)) {
-						element.classList.add(className);
-					}
-				}
-			});
+			classedElements.forEach(element => element.classList.add(HIDDEN_ELEMENT_CLASS_NAME));
 		}
 		this.hiddenContents = [];
 		removedElements.forEach(element => {
@@ -2426,6 +2428,11 @@ function normalizeURL(url) {
 	} else {
 		return url.split("#")[0];
 	}
+}
+
+function testHiddenByMarkup(element) {
+	const hiddenValue = element.getAttribute("hidden");
+	return (hiddenValue !== null && hiddenValue.toLowerCase() != HIDDEN_UNTIL_FOUND_VALUE) || (element.localName == "dialog" && !element.hasAttribute("open"));
 }
 
 function testRelationalPseudoClass(node) {
