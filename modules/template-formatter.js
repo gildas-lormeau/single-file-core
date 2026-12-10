@@ -74,6 +74,9 @@ const REGEXP_EMOJI_MODIFIERS = new RegExp(EMOJI_MODIFIERS, "gu");
 
 const VALUE_SLASH = "\u0000";
 const MAX_NESTING_DEPTH = 100;
+const REGEXP_ESCAPES = /(?:%[\da-fA-F]{2})+/g;
+const ESCAPE_LENGTH = 3;
+const MAX_ESCAPES_LENGTH = 12;
 const ESCAPE_CHARACTER = "\\";
 const ARGUMENTS_START = "<";
 const ARGUMENTS_END = ">";
@@ -87,8 +90,12 @@ async function formatFilename(content, doc, options) {
 	let filename = (await evalTemplate(options.filenameTemplate, options, content, doc)) || "";
 	filename = filename.trim();
 	if (options.replaceEmojisInFilename) {
-		filename = filename.replace(getEmojisRegExp(), (match, emoji, offset, string) =>
-			(testWordCharacter(string[offset - 1]) ? " " : "") + "_" + (EMOJI_NAMES[emoji.replace(REGEXP_EMOJI_MODIFIERS, "")] || EMOJI_NAMES[emoji]) + "_" + (testWordCharacter(string[offset + match.length]) ? " " : ""));
+		let previousMatchEnd;
+		filename = filename.replace(getEmojisRegExp(), (match, emoji, offset, string) => {
+			const prefix = offset !== previousMatchEnd && testWordCharacter(string[offset - 1]) ? " " : "";
+			previousMatchEnd = offset + match.length;
+			return prefix + "_" + (EMOJI_NAMES[emoji.replace(REGEXP_EMOJI_MODIFIERS, "")] || EMOJI_NAMES[emoji]) + "_" + (testWordCharacter(string[previousMatchEnd]) ? " " : "");
+		});
 	}
 	const { filenameReplacementCharacter, filenameReplacedCharacters, filenameReplacementCharacters } = options;
 	filename = getValidFilename(filename, filenameReplacedCharacters, filenameReplacementCharacter, filenameReplacementCharacters);
@@ -190,7 +197,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		"url-original": { getter: () => options.originalUrl },
 		"tab-id": { getter: () => options.tabId },
 		"tab-index": { getter: () => options.tabIndex },
-		"url-last-segment": { getter: () => decode(getLastSegment(url, urlHostname)) },
+		"url-last-segment": { getter: () => getLastSegment(url, urlHostname) },
 		"url-filename": {
 			getter: () => {
 				const pathname = url.pathname;
@@ -323,12 +330,10 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		},
 		// eslint-disable-next-line no-unused-vars
 		"encode-uri": value => { try { return encodeURI(value); } catch (error) { return value; } },
-		// eslint-disable-next-line no-unused-vars
-		"decode-uri": value => { try { return decodeURI(value); } catch (error) { return value; } },
+		"decode-uri": value => decode(value),
 		// eslint-disable-next-line no-unused-vars
 		"encode-uri-component": value => { try { return encodeURIComponent(value); } catch (error) { return value; } },
-		// eslint-disable-next-line no-unused-vars
-		"decode-uri-component": value => { try { return decodeURIComponent(value); } catch (error) { return value; } },
+		"decode-uri-component": value => dontReplaceSlash ? decodeComponent(value) : value.split("/").map(part => decodeComponent(part).replace(/\/+/g, VALUE_SLASH)).join("/"),
 		"date-locale": locales => context.currentDate.toLocaleDateString(locales),
 		"time-locale": locales => context.currentDate.toLocaleTimeString(locales),
 		"datetime-locale": locales => context.currentDate.toLocaleString(locales),
@@ -373,6 +378,9 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		}
 	};
 	functions["length"].emptyArgumentValue = "0";
+	functions["encode-base64"].dontReplaceSlash = Boolean(dontReplaceSlash);
+	functions["decode-base64"].dontReplaceSlash = Boolean(dontReplaceSlash);
+	["url-search-name", "url-search-value", "url-hostname-subdomain", "date-locale", "time-locale", "datetime-locale", "datetime-custom"].forEach(name => functions[name].acceptEmptyArgument = true);
 	functions["url-search-name"].dontReplaceSlash = Boolean(dontReplaceSlash);
 	functions["url-search-value"].dontReplaceSlash = Boolean(dontReplaceSlash);
 	functions["url-search-named-value"].dontReplaceSlash = Boolean(dontReplaceSlash);
@@ -403,7 +411,11 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 				optionalArguments = optionalArguments
 					.filter(argument => argument != undefined && argument != null)
 					.map(argument => argument == "" ? undefined : argument);
-				if ((argument != undefined && argument != null && argument != "") || optionalArguments.length > 0) {
+				const emptyArgument = argument == undefined || argument == null || argument == "";
+				if (emptyArgument && fn.acceptEmptyArgument) {
+					argument = undefined;
+				}
+				if (!emptyArgument || optionalArguments.length > 0 || fn.acceptEmptyArgument) {
 					try {
 						const valueSlashFound = testValueSlash(argument) || optionalArguments.some(testValueSlash);
 						const dontReplaceSlash = !valueSlashFound && (fn.dontReplaceSlash === undefined ? true : fn.dontReplaceSlash);
@@ -542,8 +554,33 @@ function decode(value) {
 		return decodeURI(value);
 		// eslint-disable-next-line no-unused-vars
 	} catch (error) {
-		return value;
+		return decodeEscapes(value, decodeURI);
 	}
+}
+
+function decodeEscapes(value, decodeValue) {
+	return value.replace(REGEXP_ESCAPES, escapes => {
+		let result = "", index = 0;
+		while (index < escapes.length) {
+			let length = MAX_ESCAPES_LENGTH, decodedValue;
+			while (length && decodedValue === undefined) {
+				try {
+					decodedValue = decodeValue(escapes.substring(index, index + length));
+					// eslint-disable-next-line no-unused-vars
+				} catch (error) {
+					length -= ESCAPE_LENGTH;
+				}
+			}
+			if (decodedValue === undefined) {
+				result += escapes.substring(index, index + ESCAPE_LENGTH);
+				index += ESCAPE_LENGTH;
+			} else {
+				result += decodedValue;
+				index += length;
+			}
+		}
+		return result;
+	});
 }
 
 function getPublicSuffix(hostname) {
@@ -557,6 +594,9 @@ function getPublicSuffix(hostname) {
 		if (indexLabel && (PUBLIC_SUFFIXES.has(name) || PUBLIC_SUFFIXES.has("*." + parentName))) {
 			return name;
 		}
+	}
+	if (labels.length > 1) {
+		return labels[labels.length - 1];
 	}
 }
 
@@ -662,7 +702,7 @@ function decodeComponent(value) {
 		return decodeURIComponent(value);
 		// eslint-disable-next-line no-unused-vars
 	} catch (error) {
-		return value;
+		return decodeEscapes(value, decodeURIComponent);
 	}
 }
 
@@ -694,9 +734,10 @@ function decodeEntities(value) {
 }
 
 function getLastSegment(url, hostname) {
-	const lastSegment = url.pathname.split("/").filter(segment => segment).pop();
+	const pathname = decode(url.pathname);
+	const lastSegment = pathname.split("/").filter(segment => segment).pop();
 	if (lastSegment) {
-		return url.pathname.endsWith("/") ? lastSegment : removeExtension(lastSegment);
+		return pathname.endsWith("/") ? lastSegment : removeExtension(lastSegment);
 	} else {
 		return hostname;
 	}

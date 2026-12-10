@@ -98,8 +98,12 @@ check("a keycap", await format("a 1" + VARIATION_SELECTOR + KEYCAP + " b"), "a _
 check("the number sign keycap", await format("a #" + VARIATION_SELECTOR + KEYCAP + " b"), "a _keycap-number-sign_ b");
 check("digits and signs alone are kept", await format("room 101 #1"), "room 101 #1");
 
-// spacing, as before (see filename-whitespace.js for the rest)
-check("two emojis side by side", await format(FIRE + FIRE), "_fire_  _fire_");
+// spacing (see filename-whitespace.js for the rest): two names side by side had two spaces between them
+check("two emojis side by side", await format(FIRE + FIRE), "_fire_ _fire_");
+check("two emojis side by side inside a word", await format("a" + FIRE + FIRE + "b"), "a _fire_ _fire_ b");
+check("three emojis side by side", await format(FIRE + FIRE + FIRE), "_fire_ _fire_ _fire_");
+check("two emojis with a space between them", await format(FIRE + " " + FIRE), "_fire_ _fire_");
+check("two emojis with a word between them", await format(FIRE + "a" + FIRE), "_fire_ a _fire_");
 check("an emoji inside a word", await format("a" + FIRE + "b"), "a _fire_ b");
 
 // the table

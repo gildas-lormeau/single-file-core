@@ -112,6 +112,26 @@ check("a text that is not contained", await format("%if-not-contains<abc|x|yes|n
 check("a dollar sign in a replacement", await format("%replace<a$b|$|$$>"), "a$$b");
 check("a replacement pattern is a plain text", await format("%replace<a-b|-|$&>"), "a$&b");
 
+// The functions that encode or decode a value write slashes of their own: the "/" of the base64
+// alphabet, and the "%2F" a value holds. In a file name they made folders out of the text of a
+// page (a title of "???" was saved as the file "_html" in a folder "Pz8"). They are replaced like
+// the slashes of a page value; a slash the argument already had stays a folder separator
+check("the slash of a base64 text is replaced", await format("%encode-base64<???>"), "Pz8_");
+check("a slash decoded from base64 is replaced", await format("%decode-base64<YS9i>"), "a_b");
+check("a slash decoded from an escape is replaced", await format("%decode-uri-component<a%2Fb>"), "a_b");
+check("a slash of the argument stays a folder separator", await format("x/%decode-uri-component<y/a%2Fb>"), "x/y/a_b");
+check("a function around it finds the decoded slash", await format("%replace<%decode-uri-component<a%2Fb>|/|->"), "a-b");
+check("an infobar keeps the decoded slash", await format("%decode-uri-component<a%2Fb> %decode-base64<YS9i> %encode-base64<???>", { dontReplaceSlash: true }), "a/b a/b Pz8/");
+
+// an empty argument is the default value of the functions that have one: it gave nothing
+check("the first value of the search string by default", await format("%url-search-value<>"), "x_y");
+check("the first name of the search string by default", await format("%url-search-name<>"), "q");
+check("the date in the default locale", await format("%date-locale<>") != "", true);
+check("the time in the default locale", await format("%time-locale<>") != "", true);
+check("the date and time in the default locale", await format("%datetime-locale<>") != "", true);
+check("a custom date in the default locale", await format("%datetime-custom<|numeric>") != "", true);
+check("a function without a default still gives nothing", await format("[%lowercase<>]"), "[]");
+
 if (failed) {
 	Deno.exit(1);
 }

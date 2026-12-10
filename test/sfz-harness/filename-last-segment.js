@@ -62,6 +62,10 @@ check("segments of an empty pathname", await format(SEGMENTS_TEMPLATE, "https://
 check("segments of dotted folders", await format(SEGMENTS_TEMPLATE, "https://example.com/zip.js/v1.2/"), "()(zip.js)(v1.2)()");
 check("segments are decoded", await format(SEGMENTS_TEMPLATE, "https://example.com/a%20b/caf%C3%A9.html"), "()(a b)(café)()");
 
+// an encoded dot is a dot: the last segment kept the extension it hides, the segment function removed it
+check("an encoded dot before the extension", await format(TEMPLATE, "https://example.com/x/name%2Etxt"), "name");
+check("the same segment by its position", await format("%url-segment<2>", "https://example.com/x/name%2Etxt"), "name");
+
 if (failed) {
 	Deno.exit(1);
 }

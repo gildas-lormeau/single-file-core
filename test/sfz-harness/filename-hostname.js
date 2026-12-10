@@ -32,7 +32,11 @@ function format(url) {
 
 check("a host with a suffix", await format("https://www.news.bbc.co.uk/"), "suffix=co.uk domain=bbc root=bbc.co.uk subdomains=news");
 check("a host without a dot", await format("http://localhost:3000/"), "suffix= domain=localhost root=localhost subdomains=");
-check("a host without a known suffix", await format("http://nas.home.arpa.invalid-suffix/"), "suffix= domain=invalid-suffix root=nas.home.arpa.invalid-suffix subdomains=nas.home.arpa");
+// a suffix the list does not know is one label, the rule the list gives for them: the last label
+// was read as the domain and the name of the site as a sub-domain
+check("a host without a known suffix", await format("http://nas.home.arpa.invalid-suffix/"), "suffix=invalid-suffix domain=arpa root=arpa.invalid-suffix subdomains=nas.home");
+check("a host of a private network", await format("https://wiki.corp.internal/"), "suffix=internal domain=corp root=corp.internal subdomains=wiki");
+check("two labels without a known suffix", await format("http://nas.lan/"), "suffix=lan domain=nas root=nas.lan subdomains=");
 check("an IPv4 address", await format("http://192.168.1.10/admin/"), "suffix= domain=192.168.1.10 root=192.168.1.10 subdomains=");
 check("an IPv6 address", await format("http://[::1]:8080/"), "suffix= domain=[::1] root=[::1] subdomains=");
 check("a page without a host", await format("file:///tmp/page.html"), "suffix= domain= root= subdomains=");

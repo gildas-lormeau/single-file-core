@@ -51,6 +51,11 @@ check("a removal rule leaves one space between the words", await format("{page-t
 check("a removal rule inside a word adds no space", await format("{page-title}.{filename-extension}", "John🔥Doe", REMOVE_EMOJIS), "JohnDoe.html");
 check("a removal rule at the end leaves no trailing space", await format("{page-title}.{filename-extension}", "John Doe 🔥", REMOVE_EMOJIS), "John Doe.html");
 check("a removal rule keeps the template spaces", await format("{page-title}   {url-hostname}.{filename-extension}", "John 🔥 Doe", REMOVE_EMOJIS), "John Doe   example.com.html");
+// a rule that removes the spaces themselves leaves none: the space kept between two words came back
+check("a rule removing the spaces removes them", await format("{page-title}.{filename-extension}", "John Doe", { filenameReplacedCharacters: [" "], filenameReplacementCharacters: [""], filenameReplacementCharacter: "" }), "JohnDoe.html");
+check("a rule removing the spaces removes a run of them", await format("{page-title}.{filename-extension}", "John   Doe", { filenameReplacedCharacters: [" "], filenameReplacementCharacters: [""], filenameReplacementCharacter: "" }), "JohnDoe.html");
+check("a rule removing a character and the spaces", await format("{page-title}.{filename-extension}", "John - Doe", { filenameReplacedCharacters: [" \\-"], filenameReplacementCharacters: [""], filenameReplacementCharacter: "" }), "JohnDoe.html");
+check("a rule removing a character keeps one space", await format("{page-title}.{filename-extension}", "John - Doe", { filenameReplacedCharacters: ["\\-"], filenameReplacementCharacters: [""], filenameReplacementCharacter: "" }), "John Doe.html");
 check("emoji names are spaced once", await format("{page-title}.{filename-extension}", "John 🔥 Doe", { replaceEmojisInFilename: true }), "John _fire_ Doe.html");
 check("emoji names are spaced once inside a word", await format("{page-title}.{filename-extension}", "John🔥Doe", { replaceEmojisInFilename: true }), "John _fire_ Doe.html");
 check("emoji names keep the template spaces", await format("{page-title}   {url-hostname}.{filename-extension}", "John 🔥 Doe", { replaceEmojisInFilename: true }), "John _fire_ Doe   example.com.html");

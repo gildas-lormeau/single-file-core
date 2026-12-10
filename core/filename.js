@@ -53,8 +53,9 @@ function getValidFilename(filename, replacedCharacters = DEFAULT_REPLACED_CHARAC
 				}
 			} else {
 				const regExp = getCharacterClassRegExp(replacedCharacter, "+", "\\s*");
-				if (regExp) {
-					filename = filename.replace(regExp, (match, offset, string) => /\s/.test(match) && testWordCharacter(string[offset - 1]) && testWordCharacter(string[offset + match.length]) ? " " : "");
+				const removedRegExp = getCharacterClassRegExp(replacedCharacter, "+");
+				if (regExp && removedRegExp) {
+					filename = filename.replace(regExp, (match, offset, string) => /\s/.test(match.replace(removedRegExp, "")) && testWordCharacter(string[offset - 1]) && testWordCharacter(string[offset + match.length]) ? " " : "");
 				}
 			}
 		}
