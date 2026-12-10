@@ -12,7 +12,11 @@
 //   file, the definitions the tile references and this tile alone. The tile was saved by itself:
 //   24 px where the browser draws 48, black where a class of the file made it red, and without
 //   its gradient;
-// - a <view> with no matching tile keeps the whole sprite under the view;
+//   The tiles kept are those the view shows: when the proportions of the sprite are not those of
+//   the view, a browser also draws the tiles next to it (seen on a 480 by 288 sprite of 24 by 24
+//   tiles, 2026-12-10: the tile alone left its neighbours out);
+// - a sprite that also draws something else than tiles, or a view over no tile, keeps the whole
+//   sprite under the view: nothing says where a loose shape is drawn;
 // - any other fragment changes nothing in a browser, which draws the whole file: a <symbol> is
 //   not drawn at all in an image. The symbol was cut out and saved as the picture, so an icon
 //   appeared where the page showed none. The whole file is now saved without the fragment, and
@@ -40,10 +44,14 @@ const SPRITE = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
 	+ "<view id=\"share\" viewBox=\"24 0 24 24\"/>"
 	+ "<svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" x=\"24\" y=\"0\" xmlns=\"http://www.w3.org/2000/svg\"><path id=\"share-path\" d=\"M24 0h24v24H24z\"/></svg>"
 	+ "<view id=\"orphan\" viewBox=\"0 24 24 24\" preserveAspectRatio=\"none\"/>"
-	+ "<path id=\"orphan-path\" d=\"M0 24h24v24H0z\"/>"
 	+ "<symbol id=\"star\" viewBox=\"0 0 10 10\" preserveAspectRatio=\"none\"><path id=\"star-path\" d=\"M5 0l5 10H0z\" fill=\"url(#shade)\"/></symbol>"
-	+ "<g id=\"group\"><circle id=\"group-circle\" r=\"1\"/></g>"
 	+ "</svg>";
+const WIDE_SPRITE_URL = "https://example.com/wide.svg";
+const MIXED_SPRITE_URL = "https://example.com/mixed.svg";
+const WIDE_SPRITE = "<svg width=\"96\" height=\"24\" xmlns=\"http://www.w3.org/2000/svg\"><view id=\"first\" viewBox=\"0 0 24 24\"/><view id=\"stretched\" viewBox=\"24 0 24 24\" preserveAspectRatio=\"none\"/>"
+	+ [0, 1, 2, 3].map(index => "<svg id=\"tile-" + index + "\" x=\"" + (index * 24) + "\" width=\"24\" height=\"24\"><rect width=\"24\" height=\"24\"/></svg>").join("") + "</svg>";
+const MIXED_SPRITE = "<svg width=\"48\" height=\"48\" xmlns=\"http://www.w3.org/2000/svg\"><view id=\"tile\" viewBox=\"0 0 24 24\"/>"
+	+ "<svg width=\"24\" height=\"24\"><rect id=\"tile-shape\" width=\"24\" height=\"24\"/></svg><circle id=\"loose-shape\" r=\"30\"/></svg>";
 const TARGET_SPRITE = "<svg width=\"40\" height=\"40\" xmlns=\"http://www.w3.org/2000/svg\"><style>g{display:none}g:target{display:inline}</style>"
 	+ "<g id=\"first\"><rect id=\"first-shape\" width=\"40\" height=\"40\"/></g><g id=\"second\"><circle id=\"second-shape\" r=\"20\"/></g></svg>";
 const LATIN_SPRITE = Uint8Array.from("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><svg width=\"80\" height=\"20\" xmlns=\"http://www.w3.org/2000/svg\">"
@@ -83,19 +91,37 @@ let failed = false;
 {
 	const content = await captureInline(".a { mask-image: url(" + SPRITE_URL + "#orphan) }");
 	const [orphan] = svgDataURIs(content);
-	check("a view without a tile keeps the whole sprite", [orphan.includes("orphan-path"), orphan.includes("bookmark-path")], [true, true]);
+	check("a view over no tile keeps the whole sprite", [orphan.includes("share-path"), orphan.includes("bookmark-path")], [true, true]);
 	check("under the view's viewBox", orphan.includes("viewBox=\"0 24 24 24\""), true);
 	check("with the sprite's viewBox gone", orphan.includes("viewBox=\"0 0 48 48\""), false);
 	check("and the preserveAspectRatio of the view on the root", orphan.startsWith("<svg width=\"48\" height=\"48\" viewBox=\"0 24 24 24\" xmlns=\"http://www.w3.org/2000/svg\" preserveAspectRatio=\"none\""), true);
 }
 
+// A sprite wider than its views: the view of the first tile also shows the two next ones, half of
+// the third included, and not the fourth. With preserveAspectRatio="none" the view is stretched to
+// the sprite and shows its tile alone.
+{
+	const content = await captureInline(".a { mask-image: url(" + WIDE_SPRITE_URL + "#first) } .b { mask-image: url(" + WIDE_SPRITE_URL + "#stretched) }");
+	const [first, stretched] = svgDataURIs(content);
+	check("a view narrower than the sprite keeps the tiles it shows", [0, 1, 2, 3].map(index => first.includes("id=\"tile-" + index + "\"")), [true, true, true, false]);
+	check("under its own viewBox, on the root of the sprite", [first.startsWith("<svg width=\"96\" height=\"24\""), /^<svg[^>]* viewBox="0 0 24 24"/.test(first)], [true, true]);
+	check("a stretched view keeps its tile alone", [0, 1, 2, 3].map(index => stretched.includes("id=\"tile-" + index + "\"")), [false, true, false, false]);
+}
+
+// A sprite that draws a loose shape next to its tiles is kept whole.
+{
+	const content = await captureInline(".a { mask-image: url(" + MIXED_SPRITE_URL + "#tile) }");
+	const [mixed] = svgDataURIs(content);
+	check("a sprite with a loose shape is kept whole under the view", [mixed.includes("id=\"tile-shape\""), mixed.includes("id=\"loose-shape\""), mixed.includes("viewBox=\"0 0 24 24\"")], [true, true, true]);
+}
+
 // A fragment that is not a view changes nothing in a browser: the whole file is saved without it,
 // and since the bytes are the same the rules share one variable.
 {
-	const content = await captureInline(".a { mask-image: url(" + SPRITE_URL + "#star) } .b { mask-image: url(" + SPRITE_URL + "#group) } .c { mask-image: url(" + SPRITE_URL + "#missing) }", { groupDuplicateImages: true });
+	const content = await captureInline(".a { mask-image: url(" + SPRITE_URL + "#star) } .b { mask-image: url(" + SPRITE_URL + "#bookmark-path) } .c { mask-image: url(" + SPRITE_URL + "#missing) }", { groupDuplicateImages: true });
 	const dataURIs = svgDataURIs(content);
-	check("a symbol, a <g> and an unknown id are saved as one whole sprite", dataURIs.length, 1);
-	check("which is the sprite", [dataURIs[0].includes("bookmark-path"), dataURIs[0].includes("<symbol"), dataURIs[0].includes("group-circle")], [true, true, true]);
+	check("a symbol, a shape and an unknown id are saved as one whole sprite", dataURIs.length, 1);
+	check("which is the sprite", [dataURIs[0].includes("bookmark-path"), dataURIs[0].includes("<symbol"), dataURIs[0].includes("share-path")], [true, true, true]);
 	check("shared through a variable", countMatches(content, /mask-image:var\(--sf-img-/g), 3);
 	check("without any fragment", /svg\+xml[^)]*#/.test(content), false);
 }
@@ -178,6 +204,29 @@ let failed = false;
 	check("the archive holds the tiles and the two sprites", pageData.resources.images.map(resource => resource.name.replace(/\d+/, "N")).sort(), ["images/N-bookmark.svg", "images/N-share.svg", "images/N.svg", "images/N.svg"]);
 }
 
+// The sprite is parsed once for a capture, whatever the number of references: each reference
+// parsed the whole file again, 235 times for the icons of the page this was written for.
+{
+	const parseFromString = globalThis.DOMParser.prototype.parseFromString;
+	let parsedSprites = 0;
+	globalThis.DOMParser.prototype.parseFromString = function (content, contentType) {
+		if (contentType == SVG_CONTENT_TYPE) {
+			parsedSprites++;
+		}
+		return parseFromString.call(this, content, contentType);
+	};
+	try {
+		const css = ".a { mask-image: url(" + SPRITE_URL + "#bookmark) } .b { mask-image: url(" + SPRITE_URL + "#share) } .c { mask-image: url(" + SPRITE_URL + "#orphan) }";
+		const content = await captureInline(css + " .a::before { background: url(" + SPRITE_URL + "#star) }");
+		check("four references to one sprite parse it once", [parsedSprites, svgDataURIs(content).length], [1, 4]);
+		parsedSprites = 0;
+		await captureArchiveStyles(css);
+		check("in an archive too", parsedSprites, 1);
+	} finally {
+		globalThis.DOMParser.prototype.parseFromString = parseFromString;
+	}
+}
+
 if (failed) {
 	Deno.exit(1);
 }
@@ -208,6 +257,8 @@ function pageResources(page) {
 		[PAGE_URL]: { body: page },
 		[SPRITE_URL]: { body: SPRITE, contentType: SVG_CONTENT_TYPE },
 		[TARGET_SPRITE_URL]: { body: TARGET_SPRITE, contentType: SVG_CONTENT_TYPE },
+		[WIDE_SPRITE_URL]: { body: WIDE_SPRITE, contentType: SVG_CONTENT_TYPE },
+		[MIXED_SPRITE_URL]: { body: MIXED_SPRITE, contentType: SVG_CONTENT_TYPE },
 		[LATIN_SPRITE_URL]: { body: LATIN_SPRITE, contentType: SVG_CONTENT_TYPE },
 		[PICTURE_URL]: { body: PNG_BYTES, contentType: "image/png" }
 	};

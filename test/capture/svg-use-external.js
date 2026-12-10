@@ -19,8 +19,12 @@ import "./dom.js";
 // - ids of their own, "sf-svg-N" for the fragment and "sf-svg-N-" before the others, with the
 //   references that go with them, since the page or another file can use the same ids;
 // - the images of the file, fetched from its address.
-// A fragment used several times in one <svg> is inlined once. It is inlined again in another
-// <svg>: definitions inside an <svg> that is not displayed do not draw in Chrome nor Firefox.
+// A fragment used several times is inlined once, in the <svg> of its first <use>: a page drawing
+// one icon of a file fifty times carried fifty copies. A <symbol> draws from an <svg> that is not
+// displayed, with its rules, its text and its images, but a gradient, a pattern, a clip path, a
+// mask, a filter or a marker defined there does not (Chrome 158 and Firefox 161). So a fragment
+// holding or referencing one of these is shared inside its own <svg> only. Nothing is shared
+// across <svg> elements when the scripts are saved, since a script can remove the first one.
 // Firefox 161 does not apply the styles of the file to the live page, nor draws its images.
 import { capture, html } from "./common.js";
 
@@ -105,6 +109,26 @@ check("and a reference to the root inside the file follows", wholeMarkup.include
 check("its rules are written in the <defs>, not left in the root", [countMatches(wholeMarkup, /<style>/g), wholeMarkup.includes("<defs><style>#" + wholeStyledId + ":is(.tint)")], [1, true]);
 const allIds = Array.from(content.matchAll(/ id="([^"]+)"/g)).map(match => match[1]);
 check("every id is still unique in the page", new Set(allIds).size, allIds.length);
+
+// One copy for the page, or one for each <svg>.
+{
+	const PLAIN_URL = "https://example.com/plain.svg";
+	const PLAIN = "<svg xmlns=\"http://www.w3.org/2000/svg\"><style>.dot{fill:red}</style><symbol id=\"dot\"><circle class=\"dot\" r=\"2\"/></symbol>" +
+		"<symbol id=\"clipped\"><clipPath id=\"clip\"><rect width=\"1\" height=\"1\"/></clipPath><circle clip-path=\"url(#clip)\" r=\"2\"/></symbol></svg>";
+	const page = html("<svg id=\"a\"><use href=\"" + PLAIN_URL + "#dot\"/></svg><svg id=\"b\"><g><use href=\"" + PLAIN_URL + "#dot\"/></g></svg><svg id=\"c\"><use href=\"" + PLAIN_URL + "#dot\"/></svg>" +
+		"<svg id=\"d\"><use href=\"" + PLAIN_URL + "#clipped\"/></svg><svg id=\"e\"><use href=\"" + PLAIN_URL + "#clipped\"/><use href=\"" + PLAIN_URL + "#clipped\"/></svg>");
+	const resources = { [PAGE_URL]: { body: page }, [PLAIN_URL]: { body: PLAIN, contentType: "image/svg+xml" } };
+	const shared = await capture(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	const references = Array.from(shared.matchAll(/<use href="(#sf-svg-\d+)"/g)).map(match => match[1]);
+	check("a plain symbol used in three <svg> is inlined once", countMatches(shared, /<circle class="dot"/g), 1);
+	check("with its rules once", countMatches(shared, /<svg id="a"><defs><style>[^<]*:is\(\.dot\)\{fill:red\}/g) + countMatches(shared, /<svg id="[bc]">(<g>)?<defs>/g), 1);
+	check("in the <svg> of the first <use>", /<svg id="a"><defs><style>/.test(shared), true);
+	check("and the three <use> reference it", [references[0] == references[1], references[1] == references[2]], [true, true]);
+	check("a symbol holding a clip path is inlined in each <svg>", countMatches(shared, /<clippath /g), 2);
+	check("once for the two <use> of the same <svg>", [references[3] != references[4], references[4] == references[5]], [true, true]);
+	const kept = await capture(resources, { url: PAGE_URL, content: page, blockScripts: false });
+	check("with the scripts saved each <svg> keeps its own copy", countMatches(kept, /<circle class="dot"/g), 3);
+}
 
 if (failed) {
 	console.log("FAILED");

@@ -103,6 +103,12 @@ const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const XMLNS_NAMESPACE = "http://www.w3.org/2000/xmlns/";
 const SVG_ROOT_ID_PREFIX = "sf-svg-";
 const SVG_VIEW_HASH_PREFIX = "#svgView(";
+const SVG_NOT_DRAWN_TAG_NAMES = ["style", "defs", "view", "title", "desc", "metadata", "symbol", "script", "lineargradient", "radialgradient", "pattern", "clippath", "mask", "filter", "marker"];
+const SVG_DEFAULT_ASPECT_RATIO = "xMidYMid meet";
+const SVG_DEFAULT_ASPECT_RATIOS = [SVG_DEFAULT_ASPECT_RATIO, "xMidYMid"];
+const SVG_NO_ASPECT_RATIO = "none";
+const REGEXP_SVG_LENGTH = /^([+-]?(?:\d+\.?\d*|\.\d+))(?:px)?$/;
+const SVG_DEFINITION_TAG_NAMES = ["lineargradient", "radialgradient", "pattern", "clippath", "mask", "filter", "marker"];
 const SVG_REFERENCE_ATTRIBUTE_NAMES = ["href", "xlink:href"];
 const SVG_UNSCOPED_AT_RULE_NAMES = ["keyframes", "-webkit-keyframes", "font-face", "font-feature-values", "counter-style", "property", "page"];
 const TARGET_PSEUDO_CLASS = ":target";
@@ -118,6 +124,7 @@ const CSS_UNMATCHED_BLOCK_END = "]";
 
 const inlinedSVGFragments = new WeakMap();
 const svgFragmentStylesheets = new WeakMap();
+const svgDocuments = new WeakMap();
 
 let util, cssTree;
 
@@ -147,6 +154,7 @@ export {
 	getStylesheetReferrer,
 	getURLHash,
 	getSVGFragment,
+	getSVGDocument,
 	getSVGFragmentDataURI
 };
 
@@ -237,29 +245,45 @@ class ProcessorHelperCommon {
 							const hash = hashMatch && hashMatch[0] ? hashMatch[0] : "";
 							const fileURL = removeURLHash(resourceURL);
 							const containerElement = getRootSVGElement(resourceElement);
-							let inlinedFragments = inlinedSVGFragments.get(containerElement);
-							if (!inlinedFragments) {
-								inlinedFragments = new Map();
-								inlinedSVGFragments.set(containerElement, inlinedFragments);
-							}
 							const fragmentKey = fileURL + hash;
-							let inlinedFragment = inlinedFragments.get(fragmentKey);
-							if (!inlinedFragment) {
-								inlinedFragment = (async () => {
-									const response = await batchRequest.addURL(resourceURL, { expectedType: "image" });
-									const svgDoc = util.parseSVGContent(response.content);
-									const rootElement = svgDoc.documentElement;
-									const fragmentElement = hash ? getFragmentElement(svgDoc, hash) : rootElement && rootElement.localName == "svg" && rootElement;
-									if (fragmentElement && removeScripts(fragmentElement)) {
-										const { id, defsElement } = insertSVGFragment(doc, svgDoc, containerElement, fragmentElement, fileURL);
-										await Promise.all(SVG_REFERENCE_ATTRIBUTE_NAMES.map(imageAttributeName =>
-											this.processAttribute(doc, defsElement.querySelectorAll("image, feImage"), imageAttributeName, fileURL, options, "image", resources, false, batchRequest, styles)));
-										return id;
-									}
-								})();
-								inlinedFragments.set(fragmentKey, inlinedFragment);
+							const inlineFragment = async () => {
+								const response = await batchRequest.addURL(resourceURL, { expectedType: "image" });
+								const svgDoc = util.parseSVGContent(response.content);
+								const rootElement = svgDoc.documentElement;
+								const fragmentElement = hash ? getFragmentElement(svgDoc, hash) : rootElement && rootElement.localName == "svg" && rootElement;
+								if (fragmentElement && removeScripts(fragmentElement)) {
+									const { id, defsElement, definitionFound } = insertSVGFragment(doc, svgDoc, containerElement, fragmentElement, fileURL);
+									await Promise.all(SVG_REFERENCE_ATTRIBUTE_NAMES.map(imageAttributeName =>
+										this.processAttribute(doc, defsElement.querySelectorAll("image, feImage"), imageAttributeName, fileURL, options, "image", resources, false, batchRequest, styles)));
+									return { id, containerElement, shared: Boolean(options.blockScripts) && !definitionFound };
+								}
+								return {};
+							};
+							let documentFragments = inlinedSVGFragments.get(doc);
+							if (!documentFragments) {
+								documentFragments = new Map();
+								inlinedSVGFragments.set(doc, documentFragments);
 							}
-							const id = await inlinedFragment;
+							let inlinedFragment = documentFragments.get(fragmentKey);
+							if (inlinedFragment) {
+								const firstFragment = await inlinedFragment;
+								if (firstFragment.id && !firstFragment.shared && firstFragment.containerElement != containerElement) {
+									let containerFragments = inlinedSVGFragments.get(containerElement);
+									if (!containerFragments) {
+										containerFragments = new Map();
+										inlinedSVGFragments.set(containerElement, containerFragments);
+									}
+									inlinedFragment = containerFragments.get(fragmentKey);
+									if (!inlinedFragment) {
+										inlinedFragment = inlineFragment();
+										containerFragments.set(fragmentKey, inlinedFragment);
+									}
+								}
+							} else {
+								inlinedFragment = inlineFragment();
+								documentFragments.set(fragmentKey, inlinedFragment);
+							}
+							const { id } = await inlinedFragment;
 							if (id) {
 								resourceElement.setAttribute(attributeName, "#" + id);
 							}
@@ -1323,7 +1347,9 @@ function insertSVGFragment(doc, svgDoc, containerElement, fragmentElement, fileU
 	}
 	insertedElements.forEach(insertedElement => defsElement.appendChild(insertedElement));
 	containerElement.insertBefore(defsElement, containerElement.firstChild);
-	return { id, defsElement };
+	const definitionFound = insertedElements.some(insertedElement =>
+		[insertedElement, ...insertedElement.querySelectorAll("*")].some(element => SVG_DEFINITION_TAG_NAMES.includes(element.localName.toLowerCase())));
+	return { id, defsElement, definitionFound };
 }
 
 function getSVGFragmentStylesheet(stylesheetContent, id, ids, fileURL) {
@@ -1413,9 +1439,23 @@ function getFragmentElement(svgDoc, hash) {
 	return element;
 }
 
-function getSVGFragment(content, hash) {
-	const svgContent = decodeSVGContent(content instanceof Uint8Array ? content : new Uint8Array(content));
-	const svgDoc = util.parseSVGContent(svgContent);
+function getSVGDocument(resources, key, getContent) {
+	let documents = svgDocuments.get(resources);
+	if (!documents) {
+		documents = new Map();
+		svgDocuments.set(resources, documents);
+	}
+	let svgDocument = documents.get(key);
+	if (!svgDocument) {
+		const content = getContent();
+		const svgContent = decodeSVGContent(content instanceof Uint8Array ? content : new Uint8Array(content));
+		svgDocument = { svgContent, svgDoc: util.parseSVGContent(svgContent) };
+		documents.set(key, svgDocument);
+	}
+	return svgDocument;
+}
+
+function getSVGFragment({ svgContent, svgDoc }, hash) {
 	const rootElement = svgDoc.documentElement && svgDoc.documentElement.localName == "svg" ? svgDoc.documentElement : svgDoc.querySelector("svg");
 	const element = rootElement && getFragmentElement(svgDoc, hash);
 	const viewFound = Boolean(element) && element.localName == "view";
@@ -1423,8 +1463,8 @@ function getSVGFragment(content, hash) {
 	if (viewFound) {
 		const viewBox = parseViewBox(element.getAttribute("viewBox"));
 		if (viewBox) {
-			const tileElement = Array.from(rootElement.children).find(childElement => childElement.localName == "svg" && testViewBoxMatch(childElement, viewBox));
-			const fragmentElement = tileElement ? getSVGViewTile(svgDoc, rootElement, tileElement) : rootElement.cloneNode(true);
+			const tileElements = getSVGViewTiles(rootElement, element, viewBox);
+			const fragmentElement = tileElements ? getSVGViewFragment(svgDoc, rootElement, tileElements) : rootElement.cloneNode(true);
 			fragmentElement.setAttribute("viewBox", viewBox.join(" "));
 			if (element.hasAttribute("preserveAspectRatio")) {
 				fragmentElement.setAttribute("preserveAspectRatio", element.getAttribute("preserveAspectRatio"));
@@ -1441,14 +1481,61 @@ function getSVGFragment(content, hash) {
 	};
 }
 
-function getSVGViewTile(svgDoc, rootElement, tileElement) {
+function getSVGViewTiles(rootElement, viewElement, viewBox) {
+	const drawnElements = Array.from(rootElement.children).filter(childElement => !SVG_NOT_DRAWN_TAG_NAMES.includes(childElement.localName.toLowerCase()));
+	const tiles = drawnElements.map(childElement => ({ element: childElement, box: childElement.localName == "svg" ? getSVGTileBox(childElement) : undefined }));
+	const aspectRatio = (viewElement.getAttribute("preserveAspectRatio") || rootElement.getAttribute("preserveAspectRatio") || SVG_DEFAULT_ASPECT_RATIO).trim().replace(/\s+/g, " ");
+	if (tiles.every(tile => tile.box) && (aspectRatio == SVG_NO_ASPECT_RATIO || SVG_DEFAULT_ASPECT_RATIOS.includes(aspectRatio))) {
+		let [x, y, width, height] = viewBox;
+		const rootWidth = getSVGLength(rootElement.getAttribute("width"));
+		const rootHeight = getSVGLength(rootElement.getAttribute("height"));
+		if (aspectRatio != SVG_NO_ASPECT_RATIO && rootWidth && rootHeight && width > 0 && height > 0) {
+			const scale = Math.min(rootWidth / width, rootHeight / height);
+			const visibleWidth = rootWidth / scale;
+			const visibleHeight = rootHeight / scale;
+			x -= (visibleWidth - width) / 2;
+			y -= (visibleHeight - height) / 2;
+			width = visibleWidth;
+			height = visibleHeight;
+		}
+		const tileElements = tiles
+			.filter(({ box }) => box.x < x + width && box.x + box.width > x && box.y < y + height && box.y + box.height > y)
+			.map(tile => tile.element);
+		if (tileElements.length) {
+			return tileElements;
+		}
+	}
+}
+
+function getSVGTileBox(svgElement) {
+	const width = getSVGLength(svgElement.getAttribute("width"));
+	const height = getSVGLength(svgElement.getAttribute("height"));
+	const x = svgElement.hasAttribute("x") ? getSVGLength(svgElement.getAttribute("x"), true) : 0;
+	const y = svgElement.hasAttribute("y") ? getSVGLength(svgElement.getAttribute("y"), true) : 0;
+	if (width && height && x !== undefined && y !== undefined && !svgElement.hasAttribute("transform") && !svgElement.hasAttribute("style")) {
+		return { x, y, width, height };
+	}
+}
+
+function getSVGLength(value, zeroAllowed) {
+	const match = value ? value.trim().match(REGEXP_SVG_LENGTH) : null;
+	if (match) {
+		const length = Number(match[1]);
+		if (length > 0 || (zeroAllowed && !Number.isNaN(length))) {
+			return length;
+		}
+	}
+}
+
+function getSVGViewFragment(svgDoc, rootElement, tileElements) {
 	const fragmentElement = rootElement.cloneNode(false);
-	const styleElements = Array.from(rootElement.querySelectorAll("style")).filter(styleElement => !tileElement.contains(styleElement));
+	const testTileContent = element => tileElements.some(tileElement => tileElement.contains(element));
+	const styleElements = Array.from(rootElement.querySelectorAll("style")).filter(styleElement => !testTileContent(styleElement));
 	const referencedElements = new Set();
-	const pendingElements = [tileElement, ...styleElements];
+	const pendingElements = [...tileElements, ...styleElements];
 	while (pendingElements.length) {
 		getSVGReferencedElements(svgDoc, pendingElements.pop()).forEach(referencedElement => {
-			if (!referencedElements.has(referencedElement) && !referencedElement.contains(tileElement) && !tileElement.contains(referencedElement)) {
+			if (!referencedElements.has(referencedElement) && !testTileContent(referencedElement) && !tileElements.some(tileElement => referencedElement.contains(tileElement))) {
 				referencedElements.add(referencedElement);
 				pendingElements.push(referencedElement);
 			}
@@ -1462,7 +1549,7 @@ function getSVGViewTile(svgDoc, rootElement, tileElement) {
 		definitionElements.forEach(definitionElement => defsElement.appendChild(definitionElement.cloneNode(true)));
 		fragmentElement.appendChild(defsElement);
 	}
-	fragmentElement.appendChild(tileElement.cloneNode(true));
+	tileElements.forEach(tileElement => fragmentElement.appendChild(tileElement.cloneNode(true)));
 	return fragmentElement;
 }
 
@@ -1509,11 +1596,11 @@ function decodeSVGContent(bytes) {
 	return new TextDecoder().decode(bytes);
 }
 
-async function getSVGFragmentDataURI(dataURI, hash) {
+async function getSVGFragmentDataURI(dataURI, hash, resources) {
 	const base64Index = dataURI.indexOf(";base64,");
 	if (base64Index != -1) {
-		const bytes = Uint8Array.from(atob(dataURI.substring(base64Index + 8)), character => character.charCodeAt(0));
-		const { content, hashUsed } = getSVGFragment(bytes, hash);
+		const svgDocument = getSVGDocument(resources, dataURI, () => Uint8Array.from(atob(dataURI.substring(base64Index + 8)), character => character.charCodeAt(0)));
+		const { content, hashUsed } = getSVGFragment(svgDocument, hash);
 		if (content) {
 			return getDataURI(new Blob([content], { type: "image/svg+xml" }));
 		} else if (!hashUsed) {
@@ -1528,11 +1615,6 @@ function parseViewBox(value) {
 	if (viewBox.length == 4 && viewBox.every(number => !Number.isNaN(number))) {
 		return viewBox;
 	}
-}
-
-function testViewBoxMatch(svgElement, viewBox) {
-	const [x, y, width, height] = ["x", "y", "width", "height"].map(attributeName => Number(svgElement.getAttribute(attributeName) || (attributeName == "x" || attributeName == "y" ? 0 : NaN)));
-	return x == viewBox[0] && y == viewBox[1] && width == viewBox[2] && height == viewBox[3];
 }
 
 function replaceOriginalURLs(stylesheetContent) {

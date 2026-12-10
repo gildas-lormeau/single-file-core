@@ -403,7 +403,7 @@ function getProcessorHelperClass(utilInstance) {
 							const hash = getURLHash(originalResourceURL);
 							let svgFragment = false;
 							if (hash && content.startsWith(PREFIX_DATA_URI_IMAGE_SVG)) {
-								const fragmentContent = await getSVGFragmentDataURI(content, hash);
+								const fragmentContent = await getSVGFragmentDataURI(content, hash, resources);
 								svgFragment = fragmentContent != content;
 								content = fragmentContent;
 							}
@@ -511,7 +511,7 @@ function getProcessorHelperClass(utilInstance) {
 											if (!forbiddenPrefixFound) {
 												const isSVG = content.startsWith(PREFIX_DATA_URI_IMAGE_SVG);
 												if (isSVG && hash) {
-													content = await getSVGFragmentDataURI(content, hash);
+													content = await getSVGFragmentDataURI(content, hash, resources);
 												}
 												const maxSizeDuplicateImages = options.maxSizeDuplicateImages || SINGLE_FILE_VARIABLE_MAX_SIZE;
 												if (processDuplicates && duplicate && !isSVG && util.getContentSize(content) < maxSizeDuplicateImages) {
@@ -553,7 +553,7 @@ function getProcessorHelperClass(utilInstance) {
 			}
 			const hash = getURLHash(srcsetValue.url);
 			if (hash && content.startsWith(PREFIX_DATA_URI_IMAGE_SVG)) {
-				content = await getSVGFragmentDataURI(content, hash);
+				content = await getSVGFragmentDataURI(content, hash, resources);
 			}
 			return serializeSrcset([Object.assign({}, srcsetValue, { url: content })]);
 		}

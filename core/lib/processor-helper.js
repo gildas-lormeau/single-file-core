@@ -77,7 +77,8 @@ import {
 	resizeImage,
 	toDataURI,
 	getURLHash,
-	getSVGFragment
+	getSVGFragment,
+	getSVGDocument
 } from "./processor-helper-common.js";
 
 export {
@@ -451,7 +452,7 @@ function getProcessorHelperClass(utilInstance) {
 						let { content, indexResource, contentType, extension } = await batchRequest.addURL(resourceURL,
 							{ asBinary: true, expectedType: "image", ...getStylesheetReferrer(resourceURL, options) });
 						const emptyResource = this.testEmptyResource(content);
-						const imageResource = emptyResource ? { urlValue: util.EMPTY_RESOURCE } : getImageResource(content, indexResource, extension, getURLHash(originalResourceURL));
+						const imageResource = emptyResource ? { urlValue: util.EMPTY_RESOURCE } : getImageResource(content, indexResource, extension, getURLHash(originalResourceURL), resources);
 						if (!isDataURL(resourceURL) && options.saveOriginalURLs) {
 							urlNode.value = "-sf-url-original(" + JSON.stringify(originalResourceURL) + ") " + imageResource.urlValue;
 						} else {
@@ -531,7 +532,7 @@ function getProcessorHelperClass(utilInstance) {
 									if (removeElementIfMissing && this.testEmptyResource(content)) {
 										resourceElement.remove();
 									} else if (!this.testEmptyResource(content)) {
-										const imageResource = getImageResource(content, indexResource, extension, hash);
+										const imageResource = getImageResource(content, indexResource, extension, hash, resources);
 										resourceElement.setAttribute(attributeName, imageResource.urlValue);
 										removeCrossOriginAttribute(resourceElement);
 										resources.images.set(imageResource.key, { name: imageResource.name, content: imageResource.content, extension, contentType, url: resourceURL });
@@ -557,7 +558,7 @@ function getProcessorHelperClass(utilInstance) {
 			if (this.testEmptyResource(content)) {
 				return "";
 			}
-			const imageResource = getImageResource(content, indexResource, extension, getURLHash(srcsetValue.url));
+			const imageResource = getImageResource(content, indexResource, extension, getURLHash(srcsetValue.url), resources);
 			resources.images.set(imageResource.key, { name: imageResource.name, content: imageResource.content, extension, contentType, url: resourceURL });
 			return serializeSrcset([Object.assign({}, srcsetValue, { url: imageResource.urlValue })]);
 		}
@@ -823,10 +824,10 @@ function replaceResourceName(urlNode, canonicalNames) {
 	});
 }
 
-function getImageResource(content, indexResource, extension, hash) {
+function getImageResource(content, indexResource, extension, hash, resources) {
 	const name = "images/" + indexResource + extension;
 	if (hash && extension == SVG_EXTENSION) {
-		const { content: fragmentContent, hashUsed } = getSVGFragment(content, hash);
+		const { content: fragmentContent, hashUsed } = getSVGFragment(getSVGDocument(resources, indexResource, () => content), hash);
 		if (fragmentContent) {
 			const fragmentName = "images/" + indexResource + "-" + hash.substring(1).replace(/[^\w-]/g, "_") + extension;
 			return { content: new TextEncoder().encode(fragmentContent), key: indexResource + hash, name: fragmentName, urlValue: fragmentName };
