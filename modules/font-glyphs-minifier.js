@@ -88,7 +88,9 @@ const CMAP_PLATFORM_WINDOWS = 3;
 const CMAP_ENCODING_UNICODE_BMP = 3;
 const CMAP_ENCODING_UNICODE_FULL = 4;
 const CMAP_ENCODING_UNICODE_VARIATION = 5;
+const CMAP_ENCODING_WINDOWS_SYMBOL = 0;
 const CMAP_ENCODING_WINDOWS_BMP = 1;
+const CMAP_SUBTABLE_FORMATS = [CMAP_FORMAT_BYTE, CMAP_FORMAT_SEGMENT, CMAP_FORMAT_TRIMMED, CMAP_FORMAT_GROUPS];
 const CMAP_ENCODING_WINDOWS_FULL = 10;
 const MAX_BMP_CHAR_CODE = 0xFFFF;
 const UNSUPPORTED_TABLES = ["CFF ", "CFF2", "gvar", "fvar", "COLR", "CBDT", "sbix", "SVG ", "morx", "mort", "MATH"];
@@ -141,6 +143,9 @@ async function process(content, charCodeRanges, options = {}) {
 			return null;
 		}
 		const cmap = readCmap(tables.get(TAG_CMAP));
+		if (cmap.unsupported || !cmap.mapping.size) {
+			return null;
+		}
 		const keptCharCodes = new Map();
 		getDrawableCharCodes(charCodeRanges).forEach(charCode => {
 			const glyphId = cmap.mapping.get(charCode);
@@ -1003,7 +1008,7 @@ function readLoca(loca, glyphCount, locaFormat) {
 function readCmap(cmap) {
 	const mapping = new Map();
 	const variationGlyphIds = new Map();
-	let variationSubtable = null;
+	let variationSubtable = null, unsupported = false;
 	const subtableCount = readUint16(cmap, 2);
 	for (let indexSubtable = 0; indexSubtable < subtableCount; indexSubtable++) {
 		const recordOffset = 4 + indexSubtable * 8;
@@ -1018,10 +1023,16 @@ function readCmap(cmap) {
 				readVariationGlyphIds(cmap, offset, variationGlyphIds);
 			}
 		} else if (platformId == CMAP_PLATFORM_UNICODE || (platformId == CMAP_PLATFORM_WINDOWS && (encodingId == CMAP_ENCODING_WINDOWS_BMP || encodingId == CMAP_ENCODING_WINDOWS_FULL))) {
-			readCmapSubtable(cmap, offset, format, mapping);
+			if (CMAP_SUBTABLE_FORMATS.includes(format)) {
+				readCmapSubtable(cmap, offset, format, mapping);
+			} else {
+				unsupported = true;
+			}
+		} else if (platformId == CMAP_PLATFORM_WINDOWS && encodingId == CMAP_ENCODING_WINDOWS_SYMBOL) {
+			unsupported = true;
 		}
 	}
-	return { mapping, variationGlyphIds, variationSubtable };
+	return { mapping, variationGlyphIds, variationSubtable, unsupported };
 }
 
 function readCmapSubtable(cmap, offset, format, mapping) {

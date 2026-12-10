@@ -95,6 +95,27 @@ const woff = buildWoff(font);
 	check("a font with a MATH table is left alone", await process(buildSfnt(new Map([...readFont(font).tables, ["MATH", new Uint8Array(10)]])), [[CHAR_A, CHAR_A]]), null);
 }
 
+// A font whose characters are not all read is left alone: a symbol font (Webdings, Wingdings) maps
+// its glyphs in a Windows symbol subtable, which is not read, so every glyph the page drew was
+// emptied; a Unicode subtable in a format that is not read would lose a part of them
+{
+	const patchCmap = patch => {
+		const tables = new Map(readFont(font).tables);
+		const cmap = new Uint8Array(tables.get("cmap"));
+		patch(cmap);
+		tables.set("cmap", cmap);
+		return buildSfnt(tables);
+	};
+	const symbolFont = patchCmap(cmap => {
+		writeUint16(cmap, 4, 3);
+		writeUint16(cmap, 6, 0);
+	});
+	check("a font with a symbol character map is left alone", await process(symbolFont, [[CHAR_A, CHAR_A]]), null);
+	const unreadFormatFont = patchCmap(cmap => writeUint16(cmap, readUint32(cmap, 8), 2));
+	check("a font with a character map in a format that is not read is left alone", await process(unreadFormatFont, [[CHAR_A, CHAR_A]]), null);
+	check("control: the same font with its character map untouched is hollowed", await process(patchCmap(() => { }), [[CHAR_A, CHAR_A]]) !== null, true);
+}
+
 // A font that forbids subsetting in its OS/2 fsType is left alone.
 {
 	check("a font with the no-subsetting bit is left alone", await process(buildFont(FSTYPE_NO_SUBSETTING), [[CHAR_A, CHAR_A]]), null);
