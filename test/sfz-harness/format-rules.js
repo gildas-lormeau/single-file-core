@@ -610,6 +610,20 @@ function readAppendedData(bytes) {
 	check("the policy forbids a base element", policy.includes("base-uri 'none'"), true);
 }
 
+// the policy of the wrapper stays in force once the page is shown. With the images blocked and
+// linked to their original address the page itself allows them, the wrapper did not: a
+// self-extracting file showed none of its images. They are allowed only with both options
+{
+	const getImagePolicy = async options => {
+		const { bytes } = await runProcess(makePageData(14, 1024), makeOptions({ insertMetaCSP: true, ...options }));
+		return decodeText(bytes).match(/content-security-policy content="([^"]*)"/)[1].split(";").find(directive => directive.startsWith("img-src"));
+	};
+	check("the policy lets linked images load", await getImagePolicy({ blockImages: true, linkBlockedImages: true }), "img-src 'self' data: blob: http: https:");
+	check("the policy keeps images local without the options", await getImagePolicy({}), "img-src 'self' data: blob:");
+	check("the policy keeps images local when they are only blocked", await getImagePolicy({ blockImages: true }), "img-src 'self' data: blob:");
+	check("the policy keeps images local when they are not blocked", await getImagePolicy({ linkBlockedImages: true }), "img-src 'self' data: blob:");
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);

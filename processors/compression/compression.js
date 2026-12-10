@@ -114,7 +114,9 @@ const UNDATED_ENTRY_YEAR = 1980;
 
 const browser = globalThis.browser;
 
+const LINKED_IMAGES_CSP_SOURCES = " http: https:";
 const PROCESS_OPTION_NAMES = [
+	"blockImages",
 	"createRootDirectory",
 	"declareAppendedData",
 	"disableCompression",
@@ -126,6 +128,7 @@ const PROCESS_OPTION_NAMES = [
 	"insertMetaCSP",
 	"insertMetaNoIndex",
 	"insertTextBody",
+	"linkBlockedImages",
 	"maxAppendedDataLength",
 	"password",
 	"preventAppendedData",
@@ -619,7 +622,7 @@ function getHTMLHeadData(pageData, options) {
 		pageContent += "<meta name=viewport content=\"" + escapeHTML(pageData.viewport) + "\">";
 	}
 	if (options.insertMetaCSP) {
-		const cspContent = "default-src 'none';connect-src 'self' data: blob:;font-src 'self' data: blob:;img-src 'self' data: blob:;style-src 'self' 'unsafe-inline' data: blob:;frame-src 'self' data: blob:;media-src 'self' data: blob:;script-src 'self' 'unsafe-inline' data: blob:;object-src 'self' data: blob:;form-action 'none';base-uri 'none'";
+		const cspContent = "default-src 'none';connect-src 'self' data: blob:;font-src 'self' data: blob:;img-src 'self' data: blob:" + (options.blockImages && options.linkBlockedImages ? LINKED_IMAGES_CSP_SOURCES : "") + ";style-src 'self' 'unsafe-inline' data: blob:;frame-src 'self' data: blob:;media-src 'self' data: blob:;script-src 'self' 'unsafe-inline' data: blob:;object-src 'self' data: blob:;form-action 'none';base-uri 'none'";
 		pageContent += `<meta http-equiv=content-security-policy content=${JSON.stringify(cspContent)}>`;
 	}
 	pageContent += "<style>@keyframes display-wait-message{0%{opacity:0}100%{opacity:1}}body{color:transparent}div{color:initial}body>:not(#sfz-wait-message,#sfz-error-message){display:none}</style>";
