@@ -4,7 +4,8 @@ import "./dom.js";
 // display:none!important, so that the shell stays hidden if the rule of the page that hid it does
 // not apply where the saved page is read (another width, print). The class was written on every
 // hidden element, also where it adds nothing: an element with the hidden attribute or a closed
-// dialog, which the browser hides by itself, and an element inside one that is already hidden.
+// dialog, which the browser hides by itself, a style element (the content script marks it when it
+// sits in the body or in a shadow root), and an element inside one that is already hidden.
 // There it only did harm: an element without class got one, so "[class] + .d" started to match
 // next to a <div hidden> (measured in Chrome 158 and Firefox 161, 2026-12-10), and with the
 // scripts kept a script could no longer show the element by removing the attribute or opening
@@ -27,9 +28,11 @@ let failed = false;
 		"<div id=\"found\" hidden=\"until-found\" " + HIDDEN + "></div>" +
 		"<div id=\"rule\" " + HIDDEN + "><div id=\"inner\" " + HIDDEN + "><style>i{color:red}</style></div></div>" +
 		"<div id=\"inline\" style=\"display:none\" " + HIDDEN + "><div id=\"inner-inline\" " + HIDDEN + "><style>b{color:red}</style></div></div>" +
-		"<div id=\"important\" style=\"display:block!important\" " + HIDDEN + "></div>");
+		"<div id=\"important\" style=\"display:block!important\" " + HIDDEN + "></div>" +
+		"<style id=\"sheet\" " + HIDDEN + ">p{color:green}</style>");
 	check("an element with the hidden attribute gets no class", classOf(content, "attribute"), "");
 	check("a closed dialog gets no class", classOf(content, "closed"), "");
+	check("a style element, which is never displayed, gets no class", classOf(content, "sheet"), "");
 	check("an element inside a hidden element gets no class", classOf(content, "inner") + classOf(content, "inner-inline"), "");
 	check("control: an element hidden by a rule of the page gets the class", classOf(content, "rule"), "sf-hidden");
 	check("control: an open dialog gets the class", classOf(content, "open"), "sf-hidden");

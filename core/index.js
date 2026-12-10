@@ -2432,7 +2432,7 @@ function normalizeURL(url) {
 
 function testHiddenByMarkup(element) {
 	const hiddenValue = element.getAttribute("hidden");
-	return (hiddenValue !== null && hiddenValue.toLowerCase() != HIDDEN_UNTIL_FOUND_VALUE) || (element.localName == "dialog" && !element.hasAttribute("open"));
+	return (hiddenValue !== null && hiddenValue.toLowerCase() != HIDDEN_UNTIL_FOUND_VALUE) || (element.localName == "dialog" && !element.hasAttribute("open")) || element.localName == "style";
 }
 
 function testRelationalPseudoClass(node) {
