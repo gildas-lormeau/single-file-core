@@ -71,6 +71,45 @@ globalThis.addEventListener("unhandledrejection", event => {
 	check("a capture nobody cancels reports no unhandled rejection", unhandledCount, 0);
 }
 
+// A cancelled capture used to go on fetching: the requests waiting for a slot of their host were
+// sent one after the other as the slots came back, 18 of 20 here, and nobody read the answers.
+{
+	const QUEUED_COUNT = 20;
+	let cancelled = false;
+	let requestedAfterCancel = 0;
+	let requested = 0;
+	let page = "";
+	const queuedResources = {};
+	for (let index = 0; index < QUEUED_COUNT; index++) {
+		const url = "https://example.com/queued-" + index + ".png";
+		queuedResources[url] = {
+			body: "DATA", contentType: "image/png", delay: 30, onRequest: () => {
+				requested++;
+				if (cancelled) {
+					requestedAfterCancel++;
+				}
+			}
+		};
+		page += "<img src=\"" + url + "\">";
+	}
+	queuedResources[PAGE_URL] = { body: html(page) };
+	let processor;
+	processor = createProcessor(queuedResources, {
+		url: PAGE_URL,
+		maxParallelRequestsPerHost: 2,
+		onprogress: event => {
+			if (event.type == event.RESOURCE_LOADED && !cancelled) {
+				cancelled = true;
+				processor.cancel();
+			}
+		}
+	});
+	await processor.run().catch(() => { });
+	await new Promise(resolve => setTimeout(resolve, QUEUED_COUNT * 30 + SETTLE_DELAY));
+	check("the requests holding a slot were sent before the cancel", requested, 2);
+	check("no queued request is sent after the cancel", requestedAfterCancel, 0);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);

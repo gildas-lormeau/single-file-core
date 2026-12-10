@@ -64,6 +64,7 @@ const ASSIGNED_SLOT_SEPARATOR = ".";
 const WIN_ID_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "win-id";
 const IMAGE_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "image";
 const POSTER_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "poster";
+const VIDEO_LINK_SIZE = "16px";
 const VIDEO_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "video";
 const CANVAS_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "canvas";
 const STYLE_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "movable-style";
@@ -253,6 +254,7 @@ export {
 	HIDDEN_FRAME_ATTRIBUTE_NAME,
 	IMAGE_ATTRIBUTE_NAME,
 	POSTER_ATTRIBUTE_NAME,
+	VIDEO_LINK_SIZE,
 	VIDEO_ATTRIBUTE_NAME,
 	CANVAS_ATTRIBUTE_NAME,
 	INPUT_VALUE_ATTRIBUTE_NAME,
@@ -1055,7 +1057,7 @@ function getResourcesInfo(win, doc, element, options, data, elementHidden, compu
 			const blockLevel = Boolean(computedStyle) && BLOCK_LEVEL_DISPLAY_VALUES.includes(computedStyle.getPropertyValue("display"));
 			data.videos.push({
 				blockLevel,
-				linkOffset: getVideoLinkOffset(doc, element, blockLevel),
+				linkOffset: options.blockVideos ? getVideoLinkOffset(doc, element, blockLevel) : undefined,
 				src,
 				size: {
 					pxWidth: element.clientWidth,
@@ -1822,8 +1824,7 @@ function getVideoLinkOffset(doc, element, blockLevel) {
 		probeElement.style.setProperty("margin", "0", "important");
 		probeElement.style.setProperty("padding", "0", "important");
 		probeElement.style.setProperty("border", "0", "important");
-		probeElement.style.setProperty("width", "0", "important");
-		probeElement.style.setProperty("height", "0", "important");
+		["width", "height", "min-width", "min-height", "max-width", "max-height"].forEach(propertyName => probeElement.style.setProperty(propertyName, VIDEO_LINK_SIZE, "important"));
 		if (blockLevel) {
 			probeElement.style.setProperty("display", "block", "important");
 		}

@@ -134,7 +134,7 @@ function triggerLazyLoading(options) {
 				Array.from(mutation.addedNodes).some(node => node.tagName && STYLESHEET_TAG_NAMES.includes(node.tagName.toUpperCase()) &&
 					(!node.classList || !node.classList.contains(helper.SINGLE_FILE_UI_ELEMENT_CLASS))));
 			const updated = attributeMutations.filter(mutation => {
-				if (mutation.attributeName == "src") {
+				if (mutation.attributeName == "src" && mutation.target.tagName && mutation.target.tagName.toUpperCase() == "IMG") {
 					mutation.target.setAttribute(helper.LAZY_SRC_ATTRIBUTE_NAME, mutation.target.src);
 					mutation.target.addEventListener("load", onResourceLoad);
 				}

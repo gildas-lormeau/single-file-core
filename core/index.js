@@ -456,6 +456,10 @@ class BatchRequest {
 			const currentIndexResource = this.indexResource;
 			this.indexResource = this.indexResource + 1;
 			const release = await acquireHostSlot(this.hostSlots, resourceURL, maxParallelRequests);
+			if (this.cancelled) {
+				release();
+				return;
+			}
 			let content;
 			try {
 				content = await util.getContent(resourceURL, {
@@ -1217,7 +1221,7 @@ class Processor {
 
 	insertVideoLinks() {
 		const LINK_ICON = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAgMAAADXB5lNAAABhmlDQ1BJQ0MgcHJvZmlsZQAAKJF9kj1Iw0AYht+mSkUrDnYQcchQnSyIijqWKhbBQmkrtOpgcukfNGlIUlwcBdeCgz+LVQcXZ10dXAVB8AfEydFJ0UVK/C4ptIjx4LiH9+59+e67A4RGhalm1wSgapaRisfEbG5VDLyiDwEAvZiVmKkn0osZeI6ve/j4ehfhWd7n/hz9St5kgE8kjjLdsIg3iGc2LZ3zPnGIlSSF+Jx43KACiR+5Lrv8xrnosMAzQ0YmNU8cIhaLHSx3MCsZKvE0cVhRNcoXsi4rnLc4q5Uaa9XJbxjMaytprtMcQRxLSCAJETJqKKMCCxFaNVJMpGg/5uEfdvxJcsnkKoORYwFVqJAcP/gb/O6tWZiadJOCMaD7xbY/RoHALtCs2/b3sW03TwD/M3Cltf3VBjD3SXq9rYWPgIFt4OK6rcl7wOUOMPSkS4bkSH6aQqEAvJ/RM+WAwVv6EGtu31r7OH0AMtSr5Rvg4BAYK1L2use9ezr79u+ZVv9+AFlNcp0UUpiqAAAACXBIWXMAAC4jAAAuIwF4pT92AAAAB3RJTUUH5AsHAB8H+DhhoQAAABl0RVh0Q29tbWVudABDcmVhdGVkIHdpdGggR0lNUFeBDhcAAAAJUExURQAAAICHi4qKioTuJAkAAAABdFJOUwBA5thmAAAAAWJLR0QCZgt8ZAAAAJJJREFUOI3t070NRCEMA2CnYAOyDyPwpHj/Va7hJ3FzV7zy3ET5JIwoAF6Jk4wzAJAkzxAYG9YRTgB+24wBgKmfrGAKTcEfAY4KRlRoIeBTgKOCERVaCPgU4Khge2GqKOBTgKOCERVaAEC/4PNcnyoSWHpjqkhwKxbcig0Q6AorXYF/+A6eIYD1lVbwG/jdA6/kA2THRAURVubcAAAAAElFTkSuQmCC";
-		const ICON_SIZE = "16px";
+		const ICON_SIZE = util.VIDEO_LINK_SIZE;
 		this.doc.querySelectorAll("video").forEach(videoElement => {
 			const attributeValue = videoElement.getAttribute(util.VIDEO_ATTRIBUTE_NAME);
 			if (attributeValue) {
@@ -1232,7 +1236,9 @@ class Processor {
 					linkElement.target = "_blank";
 					containerElement.style.setProperty("z-index", 2147483647, "important");
 					containerElement.style.setProperty("position", "absolute", "important");
-					containerElement.style.setProperty("margin", (linkOffset.top + 8) + "px 0 0 " + (linkOffset.left + 8) + "px", "important");
+					const marginTop = linkOffset.top + 8;
+					const marginLeft = linkOffset.left + 8;
+					containerElement.style.setProperty("margin", marginTop + "px " + -marginLeft + "px " + -marginTop + "px " + marginLeft + "px", "important");
 					if (videoData && videoData.blockLevel) {
 						containerElement.style.setProperty("display", "block", "important");
 					}
