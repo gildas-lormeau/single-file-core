@@ -78,6 +78,9 @@ const STYLESHEET_TAG_NAMES = ["STYLE", "LINK"];
 const DISABLED_NOSCRIPT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "disabled-noscript";
 const SELECTED_CONTENT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "selected-content";
 const SELECTED_TEXT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "selected-text";
+const FLEX_GAP_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "flex-gap";
+const FLEX_DISPLAY_VALUES = ["flex", "inline-flex"];
+const GAP_PROPERTY_NAMES = ["row-gap", "column-gap"];
 const INVALID_ELEMENT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "invalid-element";
 const ASYNC_SCRIPT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "async-script";
 const SCRIPT_CHARSET_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "script-charset";
@@ -277,6 +280,7 @@ export {
 	testInvokedElement,
 	SELECTED_CONTENT_ATTRIBUTE_NAME,
 	SELECTED_TEXT_ATTRIBUTE_NAME,
+	FLEX_GAP_ATTRIBUTE_NAME,
 	INVALID_ELEMENT_ATTRIBUTE_NAME,
 	ASYNC_SCRIPT_ATTRIBUTE_NAME,
 	SCRIPT_CHARSET_ATTRIBUTE_NAME,
@@ -896,6 +900,10 @@ function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map
 					}
 				}
 			}
+			if (testFlexGapContainer(win, element, computedStyle, selectedContent)) {
+				element.setAttribute(FLEX_GAP_ATTRIBUTE_NAME, "");
+				data.markedElements.push(element);
+			}
 			getResourcesInfo(win, doc, element, options, data, elementHidden, computedStyle);
 			const shadowRoot = !((element instanceof win.SVGElement) || (element instanceof globalThis.SVGElement)) && getShadowRoot(element);
 			if (shadowRoot && !element.classList.contains(SINGLE_FILE_UI_ELEMENT_CLASS) && element.tagName.toLowerCase() != INFOBAR_TAGNAME) {
@@ -1342,6 +1350,20 @@ function getSelectedContent(doc, options) {
 	}
 }
 
+function testFlexGapContainer(win, element, computedStyle, selectedContent) {
+	const testSelectedElement = element => selectedContent.elements ? selectedContent.elements.has(element) : element.hasAttribute(SELECTED_CONTENT_ATTRIBUTE_NAME);
+	if (selectedContent && testSelectedElement(element) && Array.from(element.children).some(childElement => !testSelectedElement(childElement))) {
+		computedStyle = computedStyle || getComputedStyle(win, element);
+		if (computedStyle && FLEX_DISPLAY_VALUES.includes(computedStyle.getPropertyValue("display"))) {
+			return GAP_PROPERTY_NAMES.some(propertyName => {
+				const value = computedStyle.getPropertyValue(propertyName);
+				return Boolean(value) && value != "normal" && parseFloat(value) !== 0;
+			});
+		}
+	}
+	return false;
+}
+
 function testSelectedContent(element, selectedContent) {
 	return !selectedContent ||
 		(selectedContent.elements ? selectedContent.elements.has(element) : element.hasAttribute(SELECTED_CONTENT_ATTRIBUTE_NAME)) ||
@@ -1507,7 +1529,7 @@ function postProcessDoc(doc, markedElements, invalidElements) {
 		doc.head.querySelectorAll("*:not(base):not(link):not(meta):not(noscript):not(script):not(style):not(template):not(title)").forEach(element => element.removeAttribute("hidden"));
 	}
 	if (!markedElements) {
-		const singleFileAttributes = [REMOVED_CONTENT_ATTRIBUTE_NAME, HIDDEN_FRAME_ATTRIBUTE_NAME, HIDDEN_CONTENT_ATTRIBUTE_NAME, PRESERVED_SPACE_ELEMENT_ATTRIBUTE_NAME, IMAGE_ATTRIBUTE_NAME, POSTER_ATTRIBUTE_NAME, VIDEO_ATTRIBUTE_NAME, CANVAS_ATTRIBUTE_NAME, INPUT_VALUE_ATTRIBUTE_NAME, INPUT_CHECKED_ATTRIBUTE_NAME, SHADOW_ROOT_ATTRIBUTE_NAME, SLOT_ATTRIBUTE_NAME, ASSIGNED_SLOT_ATTRIBUTE_NAME, STYLESHEET_ATTRIBUTE_NAME, LINK_STYLESHEET_ATTRIBUTE_NAME, DISABLED_STYLESHEET_ATTRIBUTE_NAME, ASYNC_SCRIPT_ATTRIBUTE_NAME, SCRIPT_CHARSET_ATTRIBUTE_NAME];
+		const singleFileAttributes = [REMOVED_CONTENT_ATTRIBUTE_NAME, HIDDEN_FRAME_ATTRIBUTE_NAME, HIDDEN_CONTENT_ATTRIBUTE_NAME, PRESERVED_SPACE_ELEMENT_ATTRIBUTE_NAME, FLEX_GAP_ATTRIBUTE_NAME, IMAGE_ATTRIBUTE_NAME, POSTER_ATTRIBUTE_NAME, VIDEO_ATTRIBUTE_NAME, CANVAS_ATTRIBUTE_NAME, INPUT_VALUE_ATTRIBUTE_NAME, INPUT_CHECKED_ATTRIBUTE_NAME, SHADOW_ROOT_ATTRIBUTE_NAME, SLOT_ATTRIBUTE_NAME, ASSIGNED_SLOT_ATTRIBUTE_NAME, STYLESHEET_ATTRIBUTE_NAME, LINK_STYLESHEET_ATTRIBUTE_NAME, DISABLED_STYLESHEET_ATTRIBUTE_NAME, ASYNC_SCRIPT_ATTRIBUTE_NAME, SCRIPT_CHARSET_ATTRIBUTE_NAME];
 		markedElements = doc.querySelectorAll(singleFileAttributes.map(name => "[" + name + "]").join(","));
 	}
 	markedElements.forEach(element => {
@@ -1516,6 +1538,7 @@ function postProcessDoc(doc, markedElements, invalidElements) {
 		element.removeAttribute(KEPT_CONTENT_ATTRIBUTE_NAME);
 		element.removeAttribute(HIDDEN_FRAME_ATTRIBUTE_NAME);
 		element.removeAttribute(PRESERVED_SPACE_ELEMENT_ATTRIBUTE_NAME);
+		element.removeAttribute(FLEX_GAP_ATTRIBUTE_NAME);
 		element.removeAttribute(IMAGE_ATTRIBUTE_NAME);
 		element.removeAttribute(POSTER_ATTRIBUTE_NAME);
 		element.removeAttribute(VIDEO_ATTRIBUTE_NAME);

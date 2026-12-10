@@ -1046,9 +1046,11 @@ class Processor {
 		removeUnreferencedSVGElements(this.doc);
 		removeUnmarkedElements(this.doc.body);
 		this.doc.body.removeAttribute(util.SELECTED_CONTENT_ATTRIBUTE_NAME);
+		this.doc.querySelectorAll("[" + util.FLEX_GAP_ATTRIBUTE_NAME + "]").forEach(element => element.removeAttribute(util.FLEX_GAP_ATTRIBUTE_NAME));
 
 		function removeUnmarkedElements(element) {
 			let selectedElementFound = false;
+			const outOfFlow = element.hasAttribute(util.FLEX_GAP_ATTRIBUTE_NAME);
 			const childElements = Array.from(element.childNodes).filter(node => node.nodeType == 1);
 			const shadowRootElement = childElements.find(node => isUnmarkedShadowRoot(node));
 			const partiallySelected = childElements.some(node => node != shadowRootElement && !isMarked(node));
@@ -1068,9 +1070,9 @@ class Processor {
 						node.removeAttribute(util.SELECTED_CONTENT_ATTRIBUTE_NAME);
 						removeUnmarkedElements(node);
 					} else if (selectedElementFound) {
-						removeNode(node);
+						removeNode(node, outOfFlow);
 					} else {
-						hideNode(node);
+						hideNode(node, outOfFlow);
 					}
 				}
 			});
@@ -1178,23 +1180,25 @@ class Processor {
 			});
 		}
 
-		function removeNode(node) {
+		function removeNode(node, outOfFlow) {
 			if ((node.nodeType != 1 || !node.querySelector("svg,style,link")) && canHideNode(node)) {
 				node.remove();
 			} else {
-				hideNode(node);
+				hideNode(node, outOfFlow);
 			}
 		}
 
-		function hideNode(node) {
+		function hideNode(node, outOfFlow) {
 			const tagName = node.tagName.toUpperCase();
 			if (tagName == "SVG") {
 				setHiddenNodeStyle(node, HIDDEN_NODE_STYLE.concat(HIDDEN_SVG_NODE_STYLE));
+				setOutOfFlowStyle(node, outOfFlow);
 			} else if (canHideNode(node)) {
 				if (tagName == "BR" || tagName == "WBR") {
 					node.style.setProperty("display", "none", "important");
 				} else {
 					setHiddenNodeStyle(node);
+					setOutOfFlowStyle(node, outOfFlow);
 				}
 				node.removeAttribute("src");
 				node.removeAttribute("srcset");
@@ -1214,6 +1218,12 @@ class Processor {
 				style.forEach(([propertyName, value]) => node.style.setProperty(propertyName, value, "important"));
 			} else {
 				node.classList.add(HIDDEN_NODE_CLASS_NAME);
+			}
+		}
+
+		function setOutOfFlowStyle(node, outOfFlow) {
+			if (outOfFlow) {
+				node.style.setProperty("position", "absolute", "important");
 			}
 		}
 

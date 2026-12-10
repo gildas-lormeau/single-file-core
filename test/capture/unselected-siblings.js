@@ -110,6 +110,28 @@ let failed = false;
 	check("and hides what the second selection leaves out", (thirdSave.match(/sf-unselected"/g) || []).length > 1, true);
 }
 
+// A hidden sibling is still an item of a flex container, and the gap of the container is counted
+// between two items whatever their size: three siblings before a selection in a column with
+// gap:40px left 120 px above it (measured in Chrome 158 and Firefox 161, 2026-12-10). The page-side
+// code marks a flex container with a gap that holds part of a selection, and its hidden children
+// are taken out of the flow, where they keep their place for selectors and counters. A grid is not
+// marked: there the hidden item keeps the selection in its cell (SingleFile#1932). The mark needs
+// the computed style, so only the side of the core reading it is checked here; the whole path is
+// checked through the CLI.
+{
+	const FLEX_GAP = helper.FLEX_GAP_ATTRIBUTE_NAME;
+	const page = html(
+		"<section id=\"marked\" " + SELECTED + " " + FLEX_GAP + "><header>before</header><svg id=\"sprite\"><linearGradient id=\"paint\"/></svg><br><p " + SELECTED + ">selected text</p></section>" +
+		"<section id=\"plain\" " + SELECTED + "><nav>before</nav><p " + SELECTED + ">selected too</p></section>");
+	const content = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, selected: true });
+	check("a hidden child of a marked flex container is taken out of the flow", /position:\s*absolute\s*!important/.test(styleOf(content, "header")), true);
+	check("and still takes the class", /<header[^>]*class="?sf-unselected/.test(content), true);
+	check("a kept svg too", /position:\s*absolute\s*!important/.test(styleOf(content, "svg")), true);
+	check("a line break is removed from the flow as before", /display:\s*none\s*!important/.test(styleOf(content, "br")) && !/position/.test(styleOf(content, "br")), true);
+	check("control: a hidden child of another container stays in the flow", styleOf(content, "nav"), "");
+	check("the mark is not written in the saved page", content.includes(FLEX_GAP), false);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
