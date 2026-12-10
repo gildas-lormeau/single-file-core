@@ -21,6 +21,23 @@ globalThis.Document = window.Document;
 globalThis.Element = window.Element;
 globalThis.window = globalThis;
 
+// core finds the attributes blockScripts has to remove by listing the event handler properties of
+// an element with for…in (129 names on <body>, 3 more on an SVG <animate> in Chrome 158,
+// 2026-12-10). happy-dom defines the ones it knows as accessors that are not enumerable, so the
+// loop found none here and no suite could see an on* attribute removed. They are made enumerable,
+// as a browser has them.
+const eventHandlersDocument = new window.DOMParser().parseFromString("<body><svg><animate/></svg></body>", "text/html");
+[eventHandlersDocument.body, eventHandlersDocument.querySelector("animate")].forEach(element => {
+	for (let prototype = Object.getPrototypeOf(element); prototype; prototype = Object.getPrototypeOf(prototype)) {
+		Object.getOwnPropertyNames(prototype).filter(name => name.startsWith("on")).forEach(name => {
+			const descriptor = Object.getOwnPropertyDescriptor(prototype, name);
+			if (descriptor.configurable && !descriptor.enumerable) {
+				Object.defineProperty(prototype, name, { ...descriptor, enumerable: true });
+			}
+		});
+	}
+});
+
 // core/infobar.js resets the host element by enumerating its computed style, so a capture that
 // includes the infobar throws without this. The element it enumerates belongs to a document parsed
 // by the DOMParser above, not to this window, and happy-dom answers for it all the same.

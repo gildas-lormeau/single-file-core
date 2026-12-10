@@ -49,6 +49,16 @@ let failed = false;
 	check("the JSON element of the filename data is kept", content.includes("{\"title\":\"kept\"}"), true);
 	check("control: structured data is kept", content.includes("{\"name\":\"kept\"}"), true);
 }
+// The event handler attributes. No suite saw them removed before the test DOM listed the handler
+// properties as a browser does (see dom.js).
+{
+	const page = html("<p id=\"html\" onclick=\"leak(11)\" onmouseover=\"leak(12)\" once=\"kept\" data-onclick=\"kept\">text</p><svg><rect id=\"svg\" onclick=\"leak(13)\"/></svg>");
+	const blocked = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, blockScripts: true });
+	check("an event handler attribute is removed with the scripts", blocked.includes("leak("), false);
+	check("control: an attribute that only begins like one is kept", /once="?kept/.test(blocked) && /data-onclick="?kept/.test(blocked), true);
+	const kept = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, blockScripts: false });
+	check("control: it is kept with the scripts", kept.includes("leak(11)") && kept.includes("leak(13)"), true);
+}
 for (const blockScripts of [true, false]) {
 	const label = blockScripts ? "" : " (scripts kept)";
 	const page = html("<svg id=\"symbol\"><use href=\"" + ICONS_URL + "#icon\"/></svg><svg id=\"whole\"><use href=\"" + WHOLE_URL + "\"/></svg>" +

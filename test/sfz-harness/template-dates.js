@@ -70,8 +70,10 @@ check("a value cut to a length counts a slash once", await format("%datetime-cus
 
 check("a title in an infobar", await format("{page-title}", INFOBAR), "My/Title");
 check("a title in a file name", await format("{page-title}"), "My_Title");
-check("the date variable in an infobar", await format("{date-locale}", INFOBAR), localeDate);
-check("the date variable in a file name", await format("{date-locale}"), localeDate.replace(/\//g, "_"));
+// {date-locale} names no locale: it follows the one the suite runs in, which is not en-US everywhere
+const defaultLocaleDate = SAVE_DATE.toLocaleDateString();
+check("the date variable in an infobar", await format("{date-locale}", INFOBAR), defaultLocaleDate);
+check("the date variable in a file name", await format("{date-locale}"), defaultLocaleDate.replace(/\//g, "_"));
 check("a flat variable in an infobar", await format("{url-pathname-flat}", INFOBAR), "_docs_page.html");
 check("a path variable in an infobar", await format("{url-pathname}", INFOBAR), "docs/page.html");
 check("a path variable in a file name", await format("{url-pathname}"), "docs/page.html");

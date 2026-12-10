@@ -31,6 +31,7 @@ import * as cssTree from "../../vendor/css-tree.js";
 //   deno run --allow-read --allow-env test/capture/css-generated-stylesheets.js
 //   CSS_SEED=12345 CSS_CASES=5000 deno run ... the same with another seed and more cases
 //   CSS_DAMAGED=0 ... no damaged stylesheet, CSS_REPORTS=100 ... print more of the failing cases
+//   CSS_IMPORT_DUMP=file.json deno run --allow-read --allow-env --allow-write ... the dump
 //
 // When this fails, the stylesheet printed is a new case for the suite of the pass that failed.
 
@@ -75,7 +76,8 @@ const SUPPORTS_CONDITIONS = ["(display: grid)", "not (display: grid)", "selector
 const CONTAINER_CONDITIONS = ["(min-width: 1px)", "card (width > 1px)", "style(--x: 1)", ""];
 
 const seed = Number(Deno.env.get("CSS_SEED")) || DEFAULT_SEED;
-const casesCount = Number(Deno.env.get("CSS_CASES")) || DEFAULT_CASES;
+const requestedCasesCount = Math.floor(Number(Deno.env.get("CSS_CASES")));
+const casesCount = requestedCasesCount > 0 ? requestedCasesCount : DEFAULT_CASES;
 const damagedShare = Deno.env.get("CSS_DAMAGED") === undefined ? DEFAULT_DAMAGED_SHARE : Number(Deno.env.get("CSS_DAMAGED"));
 const random = getRandom(seed);
 // its own sequence, so that the stylesheets of the two first checks are the ones they always were
@@ -103,7 +105,7 @@ for (let indexCase = 0; indexCase < casesCount; indexCase++) {
 		const savedCss = getStyleTexts(content);
 		let repeatedCss;
 		try {
-			repeatedCss = getStyleTexts(await save(savedCss.join("\n"), options));
+			repeatedCss = getStyleTexts(await capture({ [PAGE_URL]: { body: content } }, { url: PAGE_URL, content, ...options }));
 		} catch (error) {
 			saveFailures++;
 			report("the save of the saved page failed", indexCase, options, savedCss.join("\n"), error.stack || error.message);
