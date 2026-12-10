@@ -870,6 +870,13 @@ class Processor {
 	}
 
 	preProcessPage() {
+		const hiddenNodeStylesheetContent = getHiddenNodeStylesheetContent();
+		this.doc.querySelectorAll("style").forEach(element => {
+			if (element.textContent == hiddenNodeStylesheetContent) {
+				element.remove();
+				this.hiddenNodeStyleRemoved = true;
+			}
+		});
 		this.doc.querySelectorAll("style[" + util.CUSTOM_STYLESHEET_ATTRIBUTE_NAME + "]").forEach(element => element.removeAttribute(util.CUSTOM_STYLESHEET_ATTRIBUTE_NAME));
 		this.doc.body.querySelectorAll(":not(svg) title, meta, link[href][rel*=\"icon\"]").forEach(element => {
 			if ((this.options.win && element instanceof this.options.win.HTMLElement) || element instanceof globalThis.HTMLElement) {
@@ -1034,6 +1041,7 @@ class Processor {
 	}
 
 	removeUnselectedElements() {
+		this.unselectedElementsRemoved = true;
 		this.doc.documentElement.removeAttribute(util.SELECTED_CONTENT_ATTRIBUTE_NAME);
 		removeUnreferencedSVGElements(this.doc);
 		removeUnmarkedElements(this.doc.body);
@@ -1156,6 +1164,13 @@ class Processor {
 				if (slotElement.closest(SHADOWROOT_SELECTOR) == shadowRootElement && slotNames.has(slotElement.getAttribute("name") || "")) {
 					let element = slotElement;
 					while (element && element != shadowRootElement) {
+						if (element != slotElement && !isMarked(element)) {
+							Array.from(element.childNodes).forEach(node => {
+								if (node.nodeType == 3 && node.textContent.trim()) {
+									node.remove();
+								}
+							});
+						}
 						element.setAttribute(util.SELECTED_CONTENT_ATTRIBUTE_NAME, "");
 						element = element.parentElement;
 					}
@@ -1274,17 +1289,10 @@ class Processor {
 	}
 
 	insertHiddenNodeStyle() {
-		const selector = "." + HIDDEN_NODE_CLASS_NAME;
-		if (this.doc.head && this.doc.querySelector(selector)) {
-			const getDeclarations = style => style.map(([propertyName, value]) => propertyName + ":" + value + IMPORTANT_PRIORITY).join(";");
-			const getRules = suffix => selector + suffix + "{" + getDeclarations(HIDDEN_NODE_STYLE) + "}svg" + selector + suffix + "{" + getDeclarations(HIDDEN_SVG_NODE_STYLE) + "}";
-			const stylesheetContent = "@layer " + HIDDEN_NODE_CLASS_NAME + "{" + getRules("") + "}" + getRules(HIDDEN_NODE_SELECTOR_SUFFIX);
-			const firstStyleElement = this.doc.head.querySelector("style");
-			if (!firstStyleElement || firstStyleElement.textContent != stylesheetContent || firstStyleElement != this.doc.head.firstElementChild) {
-				const styleElement = this.doc.createElement("style");
-				styleElement.textContent = stylesheetContent;
-				this.doc.head.insertBefore(styleElement, this.doc.head.firstChild);
-			}
+		if ((this.unselectedElementsRemoved || this.hiddenNodeStyleRemoved) && this.doc.head && this.doc.querySelector("." + HIDDEN_NODE_CLASS_NAME)) {
+			const styleElement = this.doc.createElement("style");
+			styleElement.textContent = getHiddenNodeStylesheetContent();
+			this.doc.head.insertBefore(styleElement, this.doc.head.firstChild);
 		}
 	}
 
@@ -2610,6 +2618,13 @@ function getManifestOptions(options) {
 		}
 	});
 	return manifestOptions;
+}
+
+function getHiddenNodeStylesheetContent() {
+	const selector = "." + HIDDEN_NODE_CLASS_NAME;
+	const getDeclarations = style => style.map(([propertyName, value]) => propertyName + ":" + value + IMPORTANT_PRIORITY).join(";");
+	const getRules = suffix => selector + suffix + "{" + getDeclarations(HIDDEN_NODE_STYLE) + "}svg" + selector + suffix + "{" + getDeclarations(HIDDEN_SVG_NODE_STYLE) + "}";
+	return "@layer " + HIDDEN_NODE_CLASS_NAME + "{" + getRules("") + "}" + getRules(HIDDEN_NODE_SELECTOR_SUFFIX);
 }
 
 function removeUnselectedTexts(rootNode) {

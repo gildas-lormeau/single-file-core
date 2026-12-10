@@ -84,6 +84,32 @@ let failed = false;
 	check("control: an element without priority takes the class", /<aside[^>]*class="?sf-unselected/.test(content), true);
 }
 
+// The stylesheet was written whenever an element of the page carried the class, selection or not, and
+// was looked for as the first element of <head> only. A page using the class name for something of
+// its own had that content hidden in a whole-page save, and a page saved as a selection, where the
+// <meta charset> comes first, took one more copy of the stylesheet each time it was saved again
+// (measured with the CLI in Chrome 158, 2026-12-10: 2 copies after the second save). It is now
+// written by a save that hides something, or that found the stylesheet of an earlier save in the
+// page. That one is taken out when the page is read and written again whole at the end: left to
+// the passes on the styles, it lost its second copy and its svg rule (same measurement).
+{
+	const page = html("<p class=\"sf-unselected\">text of the page</p>");
+	const content = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page });
+	check("a whole-page save of a page using the class name writes no stylesheet", content.includes("@layer sf-unselected"), false);
+	check("and keeps the element as it is", /<p class="?sf-unselected"?>text of the page<\/p>/.test(content), true);
+}
+{
+	const countStylesheets = content => Array.from(content.matchAll(/<style>([^<]*)<\/style>/g)).filter(match => match[1].includes("@layer sf-unselected{.sf-unselected{")).length;
+	const firstSave = await capture(RESOURCES, { url: PAGE_URL, content: PAGE, selected: true });
+	check("control: the first save writes the stylesheet", countStylesheets(firstSave), 1);
+	const secondSave = await capture({ [PAGE_URL]: { body: firstSave } }, { url: PAGE_URL, content: firstSave });
+	check("a saved selection saved again whole keeps one stylesheet", countStylesheets(secondSave), 1);
+	check("and its hidden elements", /<header class="top sf-unselected"><\/header>/.test(secondSave), true);
+	const thirdSave = await capture({ [PAGE_URL]: { body: firstSave } }, { url: PAGE_URL, content: firstSave, selectedElementsSelector: "p" });
+	check("a saved selection saved again as a selection keeps one stylesheet", countStylesheets(thirdSave), 1);
+	check("and hides what the second selection leaves out", (thirdSave.match(/sf-unselected"/g) || []).length > 1, true);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
