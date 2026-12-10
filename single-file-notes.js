@@ -31,8 +31,8 @@ import { init, restoreShadowRoots, repairNesting, NOTE_TAGNAME } from "./core/no
 		document.currentScript.remove();
 	}
 	const notes = init(document);
-	globalThis.onresize = notes.reflowNotes;
-	document.documentElement.onmouseup = document.documentElement.ontouchend = notes.onMouseUp;
+	globalThis.addEventListener("resize", () => notes.reflowNotes());
+	["mouseup", "touchend", "touchcancel"].forEach(type => document.documentElement.addEventListener(type, notes.onMouseUp));
 	restoreShadowRoots(document);
 	notes.reflowNotes();
 	document.querySelectorAll(NOTE_TAGNAME).forEach(containerElement => notes.attachNoteListeners(containerElement));

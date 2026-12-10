@@ -433,6 +433,9 @@ function init(doc, { editable = false, onUpdate = () => { } } = {}) {
 	}
 
 	function attachNoteListeners(containerElement, editableNote = editable) {
+		if (!getNoteElement(containerElement)) {
+			return;
+		}
 		const noteShadow = containerElement.shadowRoot;
 		const noteElement = noteShadow.childNodes[1];
 		const headerElement = noteShadow.querySelector("header");
@@ -499,6 +502,11 @@ function init(doc, { editable = false, onUpdate = () => { } } = {}) {
 			if (!noteElement.classList.contains(NOTE_ANCHORED_CLASS)) {
 				deleteNoteRef(containerElement, noteId);
 				addNoteRef(doc.documentElement, noteId);
+				const previousBoundingRect = noteElement.getBoundingClientRect();
+				doc.documentElement.insertBefore(containerElement, maskPageElement.getRootNode().host);
+				const boundingRect = noteElement.getBoundingClientRect();
+				noteElement.style.setProperty("left", (parseFloat(noteElement.style.getPropertyValue("left")) + previousBoundingRect.x - boundingRect.x) + "px");
+				noteElement.style.setProperty("top", (parseFloat(noteElement.style.getPropertyValue("top")) + previousBoundingRect.y - boundingRect.y) + "px");
 			}
 			saveNoteOffset(containerElement);
 			onUpdate(false);
@@ -604,8 +612,9 @@ function init(doc, { editable = false, onUpdate = () => { } } = {}) {
 		}
 
 		function determineTargetElement(roundingMethod, target, widthDistance, parents) {
-			if (Math[roundingMethod](widthDistance / SELECT_PX_THRESHOLD) <= parents.length) {
-				target = parents[parents.length - Math[roundingMethod](widthDistance / SELECT_PX_THRESHOLD) - 1];
+			const indexParent = parents.length - Math[roundingMethod](widthDistance / SELECT_PX_THRESHOLD) - 1;
+			if (indexParent >= 0) {
+				target = parents[indexParent];
 			}
 			return target;
 		}
@@ -692,9 +701,11 @@ function init(doc, { editable = false, onUpdate = () => { } } = {}) {
 		const stylePositionedElement = win.getComputedStyle(positionedElement);
 		const borderX = parseInt(stylePositionedElement.getPropertyValue("border-left-width"));
 		const borderY = parseInt(stylePositionedElement.getPropertyValue("border-top-width"));
+		const scrollX = positionedElement == doc.documentElement ? 0 : positionedElement.scrollLeft;
+		const scrollY = positionedElement == doc.documentElement ? 0 : positionedElement.scrollTop;
 		noteElement.style.setProperty("position", "absolute");
-		noteElement.style.setProperty("left", (clientX - boundingRectPositionedElement.x - deltaX - borderX) + "px");
-		noteElement.style.setProperty("top", (clientY - boundingRectPositionedElement.y - deltaY - borderY) + "px");
+		noteElement.style.setProperty("left", (clientX - boundingRectPositionedElement.x - deltaX - borderX + scrollX) + "px");
+		noteElement.style.setProperty("top", (clientY - boundingRectPositionedElement.y - deltaY - borderY + scrollY) + "px");
 		saveNoteOffset(containerElement);
 	}
 
@@ -710,9 +721,9 @@ function init(doc, { editable = false, onUpdate = () => { } } = {}) {
 
 	function reflowNotes() {
 		doc.querySelectorAll(NOTE_TAGNAME).forEach(containerElement => {
-			const noteElement = containerElement.shadowRoot.querySelector("." + NOTE_CLASS);
-			const noteBoundingRect = noteElement.getBoundingClientRect();
-			if ((noteBoundingRect.width || noteBoundingRect.height) && !noteElement.classList.contains(NOTE_MOVING_CLASS)) {
+			const noteElement = getNoteElement(containerElement);
+			const noteBoundingRect = noteElement && noteElement.getBoundingClientRect();
+			if (noteElement && (noteBoundingRect.width || noteBoundingRect.height) && !noteElement.classList.contains(NOTE_MOVING_CLASS)) {
 				const anchorElement = getAnchorElement(containerElement);
 				const anchorBoundingRect = anchorElement.getBoundingClientRect();
 				const offsetX = Number(containerElement.dataset.noteOffsetX);
@@ -776,7 +787,7 @@ function init(doc, { editable = false, onUpdate = () => { } } = {}) {
 	}
 
 	function saveNoteOffset(containerElement) {
-		const noteElement = containerElement.shadowRoot.querySelector("." + NOTE_CLASS);
+		const noteElement = getNoteElement(containerElement);
 		if (noteElement) {
 			const anchorElement = getAnchorElement(containerElement);
 			const noteBoundingRect = noteElement.getBoundingClientRect();
@@ -796,17 +807,25 @@ function init(doc, { editable = false, onUpdate = () => { } } = {}) {
 	}
 
 	function displayNotes() {
-		doc.querySelectorAll(NOTE_TAGNAME).forEach(containerElement => containerElement.shadowRoot.querySelector("." + NOTE_CLASS).classList.remove(NOTE_HIDDEN_CLASS));
+		getNoteElements().forEach(noteElement => noteElement.classList.remove(NOTE_HIDDEN_CLASS));
 		reflowNotes();
 	}
 
 	function hideNotes() {
-		doc.querySelectorAll(NOTE_TAGNAME).forEach(containerElement => containerElement.shadowRoot.querySelector("." + NOTE_CLASS).classList.add(NOTE_HIDDEN_CLASS));
+		getNoteElements().forEach(noteElement => noteElement.classList.add(NOTE_HIDDEN_CLASS));
+	}
+
+	function getNoteElements() {
+		return Array.from(doc.querySelectorAll(NOTE_TAGNAME)).map(getNoteElement).filter(Boolean);
 	}
 
 	function getAnchorElement(containerElement) {
 		return doc.querySelector("[" + NOTE_REFS_ATTRIBUTE_NAME + "~=\"" + containerElement.dataset.noteId + "\"]") || doc.documentElement;
 	}
+}
+
+function getNoteElement(containerElement) {
+	return containerElement.shadowRoot && containerElement.shadowRoot.querySelector("." + NOTE_CLASS);
 }
 
 function addNoteRef(anchorElement, noteId) {
@@ -869,7 +888,7 @@ function insertHighlightsStylesheet(doc) {
 }
 
 function serializeNotes(doc) {
-	doc.querySelectorAll("template[" + SHADOWROOT_ATTRIBUTE_NAME + "]").forEach(templateElement => {
+	doc.querySelectorAll(NOTE_TAGNAME + " > template[" + SHADOWROOT_ATTRIBUTE_NAME + "]").forEach(templateElement => {
 		const noteElement = templateElement.querySelector("." + NOTE_CLASS);
 		if (noteElement) {
 			noteElement.classList.remove(NOTE_HIDDEN_CLASS);
@@ -902,7 +921,7 @@ function restoreShadowRoots(node) {
 
 function repairNesting(doc) {
 	const trackedElements = new Map();
-	doc.querySelectorAll("[" + NESTING_TRACK_ID_ATTRIBUTE_NAME + "]").forEach(element => trackedElements.set(element.getAttribute(NESTING_TRACK_ID_ATTRIBUTE_NAME), element));
+	getTrackedElements(doc, trackedElements);
 	trackedElements.forEach((element, trackId) => {
 		const trackIdParts = trackId.split(".");
 		if (trackIdParts.length > 1) {
@@ -913,6 +932,18 @@ function repairNesting(doc) {
 		}
 	});
 	trackedElements.forEach(element => element.removeAttribute(NESTING_TRACK_ID_ATTRIBUTE_NAME));
+}
+
+function getTrackedElements(rootNode, trackedElements) {
+	rootNode.querySelectorAll("*").forEach(element => {
+		if (element.hasAttribute(NESTING_TRACK_ID_ATTRIBUTE_NAME)) {
+			trackedElements.set(element.getAttribute(NESTING_TRACK_ID_ATTRIBUTE_NAME), element);
+		}
+		const shadowRoot = getShadowRoot(element);
+		if (shadowRoot) {
+			getTrackedElements(shadowRoot, trackedElements);
+		}
+	});
 }
 
 function getShadowRoot(element) {

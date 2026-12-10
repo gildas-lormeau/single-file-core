@@ -103,6 +103,19 @@ if (!doc.elementsFromPoint) {
 	notes.serializeNotes(saveDoc);
 	check("serializeNotes unhides the note in the template", templateElement.content.querySelector(".note").className, "note");
 	check("serializeNotes writes the textarea value into its content", templateElement.content.querySelector("textarea").textContent, "typed");
+	// every template of the page went through the same steps: a component of the page using the
+	// class names of a note lost its hidden class, and its first textarea its default text
+	const hostElement = saveDoc.createElement("div");
+	const componentTemplateElement = saveDoc.createElement("template");
+	componentTemplateElement.setAttribute("shadowrootmode", "open");
+	hostElement.appendChild(componentTemplateElement);
+	saveDoc.body.appendChild(hostElement);
+	componentTemplateElement.innerHTML = "<div class=\"note note-hidden\"></div><textarea>default</textarea>";
+	componentTemplateElement.querySelector = selector => componentTemplateElement.content.querySelector(selector);
+	componentTemplateElement.content.querySelector("textarea").value = "typed";
+	notes.serializeNotes(saveDoc);
+	check("serializeNotes leaves the template of another element as it is", componentTemplateElement.content.querySelector(".note").className, "note note-hidden");
+	check("and the content of its textarea", componentTemplateElement.content.querySelector("textarea").textContent, "default");
 }
 
 {
@@ -136,19 +149,27 @@ if (!doc.elementsFromPoint) {
 
 // The entry written into saved pages, run against a page holding a serialized note: the note gets
 // its shadow root back and its listeners attached in read-only mode, and the masks the listeners
-// need are there.
+// need are there. A note element without its shadow root comes first: reading it threw, which
+// stopped the entry before the listeners and the nesting repair (measured in Chrome 158, 2026-12-10).
+// The repair did not look inside shadow roots either, and the entry replaced the handlers the page
+// had set on its root element and on the window.
 {
-	const pageDoc = (new DOMParser()).parseFromString("<html><body><p data-single-file-note-refs=\"1\">anchor</p><single-file-note data-note-id=\"1\"><template shadowrootmode=\"open\"><style>.note{}</style><div class=\"note note-anchored note-blue\" data-color=\"note-blue\"><header><img class=\"note-anchor\"><img class=\"note-remove\"></header><blockquote><textarea>saved</textarea></blockquote><div class=\"note-resize\"></div></div></template></single-file-note></body></html>", "text/html");
+	const pageDoc = (new DOMParser()).parseFromString("<html><body><p data-single-file-note-refs=\"1\">anchor</p><single-file-note data-note-id=\"7\"></single-file-note><div id=\"host\"><template shadowrootmode=\"open\"><section data-sf-nesting-track-id=\"s0.0\"></section><section id=\"inner\" data-sf-nesting-track-id=\"s0.0.0\"></section></template></div><single-file-note data-note-id=\"1\"><template shadowrootmode=\"open\"><style>.note{}</style><div class=\"note note-anchored note-blue\" data-color=\"note-blue\"><header><img class=\"note-anchor\"><img class=\"note-remove\"></header><blockquote><textarea>saved</textarea></blockquote><div class=\"note-resize\"></div></div></template></single-file-note></body></html>", "text/html");
 	Object.defineProperty(pageDoc, "defaultView", { value: win, configurable: true });
 	globalThis.document = pageDoc;
+	const pageMouseUp = () => { };
+	pageDoc.documentElement.onmouseup = pageMouseUp;
 	await import("../../single-file-notes.js");
-	const containerElement = pageDoc.querySelector("single-file-note");
+	const containerElement = pageDoc.querySelector("single-file-note[data-note-id=\"1\"]");
 	check("the saved page entry restores the note shadow root", Boolean(containerElement.shadowRoot), true);
 	check("the saved page entry makes the textarea read-only", containerElement.shadowRoot.querySelector("textarea").readOnly, true);
 	check("the saved page entry hides the anchor button", containerElement.shadowRoot.querySelector(".note-anchor").style.getPropertyValue("display"), "none");
 	check("the saved page entry attaches the drag handlers", typeof containerElement.shadowRoot.querySelector("header").onmousedown, "function");
 	check("the saved page entry adds the masks", pageDoc.querySelectorAll("." + notes.MASK_CLASS).length, 2);
-	check("the saved page entry listens for mouse up on the root element", typeof pageDoc.documentElement.onmouseup, "function");
+	check("the saved page entry keeps the mouse up handler of the page", pageDoc.documentElement.onmouseup === pageMouseUp, true);
+	const innerElement = pageDoc.getElementById("host").shadowRoot.querySelector("#inner");
+	check("the saved page entry repairs the nesting inside a shadow root", innerElement.parentElement && innerElement.parentElement.tagName.toLowerCase(), "section");
+	check("and removes the track ids there", pageDoc.getElementById("host").shadowRoot.querySelectorAll("[data-sf-nesting-track-id]").length, 0);
 	delete globalThis.document;
 }
 
