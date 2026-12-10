@@ -633,13 +633,44 @@ function minifyLayerRule(ruleData, cssRule, stylesheets, processingContext, remo
 	expandRawCssRules(ruleData);
 	minifyStylesheetRules(ruleData.block.children, stylesheets, newProcessingContext, docContext);
 	if (!hasChildNodes(ruleData.block)) {
-		removeEmptyLayerRule(ruleData, cssRule, removedRules, docContext);
+		removeEmptyLayerRule(ruleData, cssRule, removedRules, docContext, isNestedInStyleRule(processingContext));
 	}
 }
 
-function removeEmptyLayerRule(ruleData, cssRule, removedRules, docContext) {
+function isNestedInStyleRule(processingContext) {
+	return Boolean((processingContext.ancestorsSelectors && processingContext.ancestorsSelectors.length) || (processingContext.scopeStack && processingContext.scopeStack.length));
+}
+
+function keepNamedLayerBlocks(ruleData) {
+	let layerFound = false;
+	if (hasChildNodes(ruleData.block)) {
+		expandRawCssRules(ruleData);
+		for (let cssRule = ruleData.block.children.head; cssRule;) {
+			const nextCssRule = cssRule.next;
+			const childData = cssRule.data;
+			let layerKept = false;
+			if (childData.type === AT_RULE_TYPE && childData.block) {
+				const namedLayer = decodeName(childData.name) === LAYER_NAME && hasChildNodes(childData.prelude);
+				layerKept = keepNamedLayerBlocks(childData) || namedLayer;
+			} else if (childData.type === RULE_TYPE) {
+				layerKept = keepNamedLayerBlocks(childData);
+			}
+			if (layerKept) {
+				layerFound = true;
+			} else {
+				ruleData.block.children.remove(cssRule);
+			}
+			cssRule = nextCssRule;
+		}
+	}
+	return layerFound;
+}
+
+function removeEmptyLayerRule(ruleData, cssRule, removedRules, docContext, nestedInStyleRule) {
 	if (hasChildNodes(ruleData.prelude)) {
-		ruleData.block = null;
+		if (!nestedInStyleRule) {
+			ruleData.block = null;
+		}
 	} else {
 		docContext.stats.discarded++;
 		removedRules.add(cssRule);
@@ -669,8 +700,10 @@ function minifyScopeRule(ruleData, cssRule, stylesheets, processingContext, remo
 		}
 	}
 	if (!scopeContext) {
-		docContext.stats.discarded++;
-		removedRules.add(cssRule);
+		if (!keepNamedLayerBlocks(ruleData)) {
+			docContext.stats.discarded++;
+			removedRules.add(cssRule);
+		}
 		return;
 	}
 	const newProcessingContext = {
@@ -847,6 +880,9 @@ function minifyStylesheetRule(ruleData, cssRule, stylesheets, processingContext,
 	let removedSelectors = getRemovableSelectors(ruleData, processSelectors(ruleData, processingContext, docContext), docContext);
 	if (removedSelectors.length && processingContext.scopeStack && processingContext.scopeStack.length && hasNestedRules(ruleData)) {
 		removedSelectors = [];
+	}
+	if (removedSelectors.length && removedSelectors.length === ruleData.prelude.children.size && hasNestedRules(ruleData) && keepNamedLayerBlocks(ruleData)) {
+		return;
 	}
 	const wasDiscarded = removeUnmatchedSelectors(ruleData, removedSelectors, removedRules, cssRule, docContext);
 	if (!wasDiscarded && hasChildNodes(ruleData.block)) {
@@ -1704,25 +1740,26 @@ function collectCustomPropertyNames(text, callback) {
 	}
 }
 
-function removeStylesheetEmptyRules(cssRules, docContext) {
+function removeStylesheetEmptyRules(cssRules, docContext, nestedInStyleRule) {
 	const removedRules = new Set();
 	for (let cssRule = cssRules.head; cssRule; cssRule = cssRule.next) {
 		const ruleData = cssRule.data;
 		if (ruleData.type === RULE_TYPE) {
 			if (hasChildNodes(ruleData.block)) {
-				removeStylesheetEmptyRules(ruleData.block.children, docContext);
+				removeStylesheetEmptyRules(ruleData.block.children, docContext, true);
 			}
 			if (!hasChildNodes(ruleData.block)) {
 				docContext.stats.discarded++;
 				removedRules.add(cssRule);
 			}
 		} else if (isImportRule(ruleData)) {
-			removeStylesheetEmptyRules(ruleData.prelude.children.head.data.importedChildren, docContext);
+			removeStylesheetEmptyRules(ruleData.prelude.children.head.data.importedChildren, docContext, nestedInStyleRule);
 		} else if (ruleData.type === AT_RULE_TYPE && ruleData.block && decodeName(ruleData.name) !== FONT_FACE_NAME && decodeName(ruleData.name) !== KEYFRAMES_NAME) {
-			removeStylesheetEmptyRules(ruleData.block.children, docContext);
+			const nestedRules = nestedInStyleRule || decodeName(ruleData.name) === SCOPE_NAME;
+			removeStylesheetEmptyRules(ruleData.block.children, docContext, nestedRules);
 			if (!hasChildNodes(ruleData.block)) {
 				if (decodeName(ruleData.name) === LAYER_NAME) {
-					removeEmptyLayerRule(ruleData, cssRule, removedRules, docContext);
+					removeEmptyLayerRule(ruleData, cssRule, removedRules, docContext, nestedInStyleRule);
 				} else {
 					docContext.stats.discarded++;
 					removedRules.add(cssRule);

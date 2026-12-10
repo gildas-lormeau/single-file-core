@@ -51,6 +51,38 @@ const cases = [
 		body: "<p>t</p>",
 		kept: ["@layer a,b;@layer b{p{color:blue}}@layer a;"],
 		removed: ["red"]
+	},
+	// Inside a style rule or an @scope, browsers ignore the statement form, so the layer lost its
+	// place in the order and a later block of the same layer won against the layers declared in
+	// between (measured in Chrome 158 and Firefox 161 on 2026-12-10, with declarations the pass
+	// cannot rank: green in the page, red once saved). There the emptied block is kept as a block.
+	{
+		label: "an emptied named layer inside a style rule stays a block",
+		css: "p { @layer a { .absent { color: red } } } @layer b { p::before { content: \"x\"; color: blue } } @layer a { p::before { content: \"x\"; color: red } }",
+		body: "<p>t</p>",
+		kept: ["p{@layer a{}}@layer b{"],
+		removed: [".absent", "@layer a;"]
+	},
+	{
+		label: "a style rule matching nothing is kept for the named layers it declares",
+		css: ".none { color: red; @layer a { p { color: red } } @media print { @layer c { p { color: red } } i { color: red } } } @layer b { p::before { content: \"x\"; color: blue } } @layer a { p::before { content: \"x\"; color: red } }",
+		body: "<p>t</p>",
+		kept: [".none{@layer a{}@media print{@layer c{}}}@layer b{"],
+		removed: ["color:red;@layer", "i{"]
+	},
+	{
+		label: "an @scope without root is kept for the named layers it declares",
+		css: "@scope (.none) { @layer a { p { color: red } } } @layer b { p::before { content: \"x\"; color: blue } } @layer a { p::before { content: \"x\"; color: red } }",
+		body: "<p>t</p>",
+		kept: ["@scope (.none){@layer a{}}@layer b{"],
+		removed: []
+	},
+	{
+		label: "control: a style rule matching nothing that declares no named layer is removed",
+		css: ".none { color: red; @layer { p { color: red } } i { color: red } } p { color: blue }",
+		body: "<p>t</p>",
+		kept: ["p{color:blue}"],
+		removed: [".none", "@layer"]
 	}
 ];
 
