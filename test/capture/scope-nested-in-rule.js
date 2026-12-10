@@ -127,6 +127,43 @@ const cases = [
 		body: "<div class=\"s\"><span>t</span></div>",
 		kept: ["&{color:red}", ">span{color:red}"],
 		removed: []
+	},
+	// Measured on 2026-12-10 in Chrome 158 and Firefox 161. When the outer rule is itself inside an
+	// @scope, the browsers no longer agree on the <scope-start>: Chrome reads it from the outer
+	// scoping root and applies the rule below, Firefox nests it under the outer rule and does not.
+	// The pass cannot decide, so the block is left as written unless the <scope-start> uses &.
+	{
+		label: "a scope in a rule in a scope is kept when its start is outside the rule",
+		css: "@scope (.o) { .p { @scope (.s) { #q { color: red } } } }",
+		body: "<div class=\"o\"><div class=\"p\">p</div><div class=\"s\"><div id=\"q\">q</div></div></div>",
+		kept: ["@scope (.o){.p{@scope (.s){#q{color:red}}}}"],
+		removed: []
+	},
+	{
+		label: "control: a scope in a rule in a scope is still read when its start uses &",
+		css: "@scope (.o) { .p { @scope (& .s) { #q { color: red } .absent { color: blue } } } }",
+		body: "<div class=\"o\"><div class=\"p\"><div class=\"s\"><div id=\"q\">q</div></div></div></div>",
+		kept: ["#q{color:red}"],
+		removed: ["color:blue"]
+	},
+	// Measured the same day, the browsers agree: & in a nested rule stands for what the parent rule
+	// selects without the limits of the scope, so a parent that selects a limit element matches
+	// nothing itself while its nested rule does. The parent was removed with the rule inside it.
+	// The test DOM does not match the nested selector, so the case pins the parent, kept with its
+	// own declaration; the nested rule is checked in Chrome through the command line tool.
+	{
+		label: "a rule of a scope matching nothing is kept when it holds nested rules",
+		css: "@scope (.b) to (.c) { :scope .c { margin: 0; & + .a { color: red } } }",
+		body: "<div class=\"b\"><span class=\"c\">c</span><span class=\"a\">a</span></div>",
+		kept: ["@scope (.b) to (.c){:scope .c{margin:0"],
+		removed: []
+	},
+	{
+		label: "control: without nested rule it is removed",
+		css: "@scope (.b) to (.c) { :scope .c { color: blue } }",
+		body: "<div class=\"b\"><span class=\"c\">c</span><span class=\"a\">a</span></div>",
+		kept: [],
+		removed: ["color:blue"]
 	}
 ];
 

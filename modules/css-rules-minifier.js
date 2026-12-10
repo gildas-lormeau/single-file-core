@@ -656,6 +656,9 @@ function getScopePrelude(ruleData) {
 
 function minifyScopeRule(ruleData, cssRule, stylesheets, processingContext, removedRules, docContext) {
 	let scopeContext;
+	if (processingContext.scopeStack && processingContext.scopeStack.length && processingContext.ancestorsSelectors && processingContext.ancestorsSelectors.length && ruleData.prelude && !cssTree.find(getScopePrelude(ruleData), node => node.type === NESTING_SELECTOR_TYPE)) {
+		return;
+	}
 	try {
 		const parsedPrelude = parsePrelude(getScopePrelude(ruleData));
 		scopeContext = buildScopeContext(parsedPrelude, processingContext, docContext);
@@ -841,7 +844,10 @@ function minifyStylesheetRule(ruleData, cssRule, stylesheets, processingContext,
 		return;
 	}
 	expandRawCssRules(ruleData);
-	const removedSelectors = getRemovableSelectors(ruleData, processSelectors(ruleData, processingContext, docContext), docContext);
+	let removedSelectors = getRemovableSelectors(ruleData, processSelectors(ruleData, processingContext, docContext), docContext);
+	if (removedSelectors.length && processingContext.scopeStack && processingContext.scopeStack.length && hasNestedRules(ruleData)) {
+		removedSelectors = [];
+	}
 	const wasDiscarded = removeUnmatchedSelectors(ruleData, removedSelectors, removedRules, cssRule, docContext);
 	if (!wasDiscarded && hasChildNodes(ruleData.block)) {
 		processNestedRules(ruleData, stylesheets, processingContext, docContext);
@@ -933,6 +939,9 @@ function analyzeSelector(selector, defaultNamespace) {
 					}
 				}
 				if (FUNCTIONAL_PSEUDO_CLASS_NAMES.has(node.name.toLowerCase())) {
+					if (defaultNamespace && node.name.toLowerCase() === NOT_PSEUDO_CLASS_NAME) {
+						hasNestedUnqueryablePseudoClass = true;
+					}
 					functionalPseudoClassDepth++;
 				}
 			} else if (node.type === ATTRIBUTE_SELECTOR_TYPE && matchUnqueryableAttributeSelector(node)) {

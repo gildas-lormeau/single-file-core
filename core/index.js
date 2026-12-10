@@ -583,6 +583,7 @@ const HIDDEN_NODE_SELECTOR_SUFFIX = ":not(#_):not(#_):not(#_)";
 const HIDDEN_SVG_NODE_STYLE = [["display", "block"], ["visibility", "visible"]];
 const IMPORTANT_PRIORITY = "!important";
 const REGEXP_IMPORTANT_PRIORITY = /!\s*important/i;
+const REGEXP_LEADING_WHITESPACE = /^[ \t\n\f\r]+/;
 const ORDER_DEPENDENT_RULE = /@(layer|import)\b/i;
 const MANIFEST_TOP_WINDOW_ID = "0";
 const WINDOW_ID_SEPARATOR = ".";
@@ -2036,6 +2037,10 @@ class Processor {
 							templateElement.setAttribute(SHADOWROOT_SERIALIZABLE, shadowRootData.serializable);
 						}
 						const shadowDoc = util.parseDocContent(shadowRootData.content);
+						const leadingWhitespace = shadowRootData.content.match(REGEXP_LEADING_WHITESPACE);
+						if (leadingWhitespace) {
+							templateElement.appendChild(doc.createTextNode(leadingWhitespace[0]));
+						}
 						if (shadowDoc.head) {
 							const metaCharset = shadowDoc.head.querySelector("meta[charset]");
 							if (metaCharset) {
