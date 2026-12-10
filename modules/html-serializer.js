@@ -56,6 +56,7 @@ const OMITTED_END_TAGS = [
 	{ tagName: "TD", accept: next => !next || ["TD", "TH"].includes(getTagName(next)) },
 	{ tagName: "TH", accept: next => !next || ["TD", "TH"].includes(getTagName(next)) }
 ];
+const LEADING_NEWLINE_TAGS = ["PRE", "TEXTAREA", "LISTING"];
 const TEXT_NODE_TAGS = ["STYLE", "SCRIPT", "XMP", "IFRAME", "NOEMBED", "NOFRAMES", "PLAINTEXT", "NOSCRIPT"];
 
 export {
@@ -134,6 +135,9 @@ function serializeElement(element, compressHTML, omittedEndTagElements) {
 		content = "<" + tagName.toLowerCase();
 		Array.from(element.attributes).forEach(attribute => content += serializeAttribute(attribute, element, compressHTML));
 		content += ">";
+	}
+	if (LEADING_NEWLINE_TAGS.includes(tagName) && element.firstChild && element.firstChild.nodeType == Node_TEXT_NODE && element.firstChild.textContent.startsWith("\n")) {
+		content += "\n";
 	}
 	if (tagName == "TEMPLATE" && !element.childNodes.length) {
 		content += element.innerHTML;

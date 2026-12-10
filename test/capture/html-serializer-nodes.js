@@ -50,6 +50,26 @@ let failed = false;
 	check("control: an XHTML document without such nodes serializes as before", html.includes("<body><p>a</p>"), true);
 }
 
+// An HTML parser drops a newline that comes right after the start tag of <pre>, <textarea> and
+// <listing>. Text beginning with one was written as it is, so the saved page lost the newline: the
+// first empty line of a code block, or of a note written in the editor (measured in Chrome 158,
+// 2026-12-10). One more newline is written for the parser to drop.
+{
+	const doc = new globalThis.DOMParser().parseFromString("<!DOCTYPE html><html><head></head><body></body></html>", "text/html");
+	[["pre", "\ncode"], ["textarea", "\nnote"], ["listing", "\nlist"], ["pre", "plain"], ["div", "\ntext"]].forEach(([tagName, text]) => {
+		const element = doc.createElement(tagName);
+		element.setAttribute("class", text.trim());
+		element.textContent = text;
+		doc.body.appendChild(element);
+	});
+	const content = serializer.process(doc, false);
+	check("a <pre> beginning with a newline is written with one more", content.includes("<pre class=\"code\">\n\ncode</pre>"), true);
+	check("a <textarea> too", content.includes("<textarea class=\"note\">\n\nnote</textarea>"), true);
+	check("a <listing> too", content.includes("<listing class=\"list\">\n\nlist</listing>"), true);
+	check("control: a <pre> beginning with something else is written as it is", content.includes("<pre class=\"plain\">plain</pre>"), true);
+	check("control: another element keeps its single newline", content.includes("<div class=\"text\">\ntext</div>"), true);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
