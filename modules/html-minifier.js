@@ -23,53 +23,6 @@
 
 // Derived from the work of Kirill Maltsev - https://github.com/posthtml/htmlnano
 
-// Source: https://github.com/kangax/html-minifier/issues/63
-const booleanAttributes = [
-	"allowfullscreen",
-	"async",
-	"autofocus",
-	"autoplay",
-	"checked",
-	"compact",
-	"controls",
-	"declare",
-	"default",
-	"defaultchecked",
-	"defaultmuted",
-	"defaultselected",
-	"defer",
-	"disabled",
-	"enabled",
-	"formnovalidate",
-	"hidden",
-	"indeterminate",
-	"inert",
-	"ismap",
-	"itemscope",
-	"loop",
-	"multiple",
-	"muted",
-	"nohref",
-	"noresize",
-	"noshade",
-	"novalidate",
-	"nowrap",
-	"open",
-	"pauseonexit",
-	"readonly",
-	"required",
-	"reversed",
-	"scoped",
-	"seamless",
-	"selected",
-	"sortable",
-	"truespeed",
-	"typemustmatch",
-	"visible"
-];
-
-const HIDDEN_ATTRIBUTE_NAME = "hidden";
-const HIDDEN_UNTIL_FOUND_VALUE = "until-found";
 const noWhitespaceCollapseElements = ["SCRIPT", "STYLE", "PRE", "TEXTAREA"];
 
 // Source: https://www.w3.org/TR/html4/sgml/dtd.html#events (Generic Attributes)
@@ -119,7 +72,6 @@ const Node_TEXT_NODE = 3;
 const Node_COMMENT_NODE = 8;
 
 const modules = [
-	collapseBooleanAttributes,
 	mergeTextNodes,
 	collapseWhitespace,
 	removeComments,
@@ -143,16 +95,6 @@ function process(doc, options) {
 		if (deletedNode) {
 			previousNode.remove();
 		}
-	}
-}
-
-function collapseBooleanAttributes(node) {
-	if (node.nodeType == Node_ELEMENT_NODE) {
-		Array.from(node.attributes).forEach(attribute => {
-			if (booleanAttributes.includes(attribute.name) && !(attribute.name == HIDDEN_ATTRIBUTE_NAME && attribute.value.toLowerCase() == HIDDEN_UNTIL_FOUND_VALUE)) {
-				node.setAttribute(attribute.name, "");
-			}
-		});
 	}
 }
 

@@ -1447,7 +1447,9 @@ class Processor {
 			this.doc.querySelectorAll("input[type=radio], input[type=checkbox]").forEach(input => {
 				const value = input.getAttribute(util.INPUT_CHECKED_ATTRIBUTE_NAME);
 				if (value == "true") {
-					input.setAttribute("checked", "");
+					if (!input.hasAttribute("checked")) {
+						input.setAttribute("checked", "");
+					}
 				} else {
 					input.removeAttribute("checked");
 				}
@@ -1456,7 +1458,9 @@ class Processor {
 				select.querySelectorAll("option").forEach(option => {
 					const selected = option.getAttribute(util.INPUT_VALUE_ATTRIBUTE_NAME) != null;
 					if (selected) {
-						option.setAttribute("selected", "");
+						if (!option.hasAttribute("selected")) {
+							option.setAttribute("selected", "");
+						}
 					} else {
 						option.removeAttribute("selected");
 					}
