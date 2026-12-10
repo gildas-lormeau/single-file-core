@@ -337,7 +337,7 @@ function isShadowRootSelectorQueryable(selector) {
 				}
 			} else if (node.type === NESTING_SELECTOR_TYPE) {
 				queryable = false;
-			} else if (node.type === COMBINATOR_NAME && functionalPseudoClassDepth && SIBLING_COMBINATOR_NAMES.has(node.name)) {
+			} else if (node.type === COMBINATOR_NAME && (notPseudoClassDepth || (functionalPseudoClassDepth && SIBLING_COMBINATOR_NAMES.has(node.name)))) {
 				queryable = false;
 			}
 		},
