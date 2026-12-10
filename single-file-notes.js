@@ -23,7 +23,9 @@
 
 /* global document */
 
-import { init, restoreShadowRoots, repairNesting, NOTE_TAGNAME } from "./core/notes.js";
+import { init, restoreShadowRoots, NOTE_TAGNAME } from "./core/notes.js";
+import { fixInvalidNesting } from "./core/nesting-repair.js";
+import { NESTING_TRACK_ID_ATTRIBUTE_NAME } from "./core/constants.js";
 
 (() => {
 
@@ -38,6 +40,6 @@ import { init, restoreShadowRoots, repairNesting, NOTE_TAGNAME } from "./core/no
 	document.querySelectorAll(NOTE_TAGNAME).forEach(containerElement => notes.attachNoteListeners(containerElement));
 	notes.waitResourcesLoad().then(notes.reflowNotes);
 	notes.watchNotesLayout();
-	repairNesting(document);
+	fixInvalidNesting(document, NESTING_TRACK_ID_ATTRIBUTE_NAME);
 
 })();

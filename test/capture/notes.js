@@ -130,18 +130,6 @@ if (!doc.elementsFromPoint) {
 	check("a host that already has a shadow root is left alone", Boolean(attached.querySelector("template")), true);
 }
 
-// Elements core could not nest where the page nested them carry a track id; the saved page puts
-// each one back under the element whose id is its prefix, then drops the ids.
-{
-	const nestingDoc = (new DOMParser()).parseFromString("<html><body><div data-sf-nesting-track-id=\"1\"><span data-sf-nesting-track-id=\"1.1\">a</span></div><p data-sf-nesting-track-id=\"1.2\">b</p><p data-sf-nesting-track-id=\"2\">c</p></body></html>", "text/html");
-	notes.repairNesting(nestingDoc);
-	const div = nestingDoc.querySelector("div");
-	check("repairNesting moves a misplaced child under its parent", Array.from(div.children).map(element => element.textContent).join(","), "a,b");
-	check("repairNesting keeps a child already in place", div.children[0].tagName.toLowerCase(), "span");
-	check("repairNesting leaves a top-level element where it is", nestingDoc.body.children.length, 2);
-	check("repairNesting removes the track ids", nestingDoc.querySelectorAll("[data-sf-nesting-track-id]").length, 0);
-}
-
 {
 	check("getPosition returns the first touch", notes.getPosition({ touches: [{ clientX: 3 }], clientX: 9 }).clientX, 3);
 	check("getPosition returns the event without touches", notes.getPosition({ touches: [], clientX: 9 }).clientX, 9);
@@ -151,10 +139,12 @@ if (!doc.elementsFromPoint) {
 // its shadow root back and its listeners attached in read-only mode, and the masks the listeners
 // need are there. A note element without its shadow root comes first: reading it threw, which
 // stopped the entry before the listeners and the nesting repair (measured in Chrome 158, 2026-12-10).
-// The repair did not look inside shadow roots either, and the entry replaced the handlers the page
-// had set on its root element and on the window.
+// The entry repaired the nesting with a routine of its own, which only moved elements and did not
+// look inside shadow roots: it now runs fixInvalidNesting, as the pages saved without the editor do
+// (nesting-repair.js). The entry also replaced the handlers the page had set on its root element and
+// on the window.
 {
-	const pageDoc = (new DOMParser()).parseFromString("<html><body><p data-single-file-note-refs=\"1\">anchor</p><single-file-note data-note-id=\"7\"></single-file-note><div id=\"host\"><template shadowrootmode=\"open\"><section data-sf-nesting-track-id=\"s0.0\"></section><section id=\"inner\" data-sf-nesting-track-id=\"s0.0.0\"></section></template></div><single-file-note data-note-id=\"1\"><template shadowrootmode=\"open\"><style>.note{}</style><div class=\"note note-anchored note-blue\" data-color=\"note-blue\"><header><img class=\"note-anchor\"><img class=\"note-remove\"></header><blockquote><textarea>saved</textarea></blockquote><div class=\"note-resize\"></div></div></template></single-file-note></body></html>", "text/html");
+	const pageDoc = (new DOMParser()).parseFromString("<html><body><p data-single-file-note-refs=\"1\">anchor</p><single-file-note data-note-id=\"7\"></single-file-note><div id=\"outer\" data-sf-nesting-track-id=\"1\"></div><!--data-sf-nesting-track-id-start 2 %7B%22tag%22%3A%22form%22%2C%22attributes%22%3A%5B%5B%22id%22%2C%22dropped%22%5D%5D%7D--><input id=\"field\"><!--data-sf-nesting-track-id-end 2--><p id=\"moved\" data-sf-nesting-track-id=\"1.1\"></p><div id=\"host\"><template shadowrootmode=\"open\"><section data-sf-nesting-track-id=\"s0.0\"></section><section id=\"inner\" data-sf-nesting-track-id=\"s0.0.0\"></section></template></div><single-file-note data-note-id=\"1\"><template shadowrootmode=\"open\"><style>.note{}</style><div class=\"note note-anchored note-blue\" data-color=\"note-blue\"><header><img class=\"note-anchor\"><img class=\"note-remove\"></header><blockquote><textarea>saved</textarea></blockquote><div class=\"note-resize\"></div></div></template></single-file-note></body></html>", "text/html");
 	Object.defineProperty(pageDoc, "defaultView", { value: win, configurable: true });
 	globalThis.document = pageDoc;
 	const pageMouseUp = () => { };
@@ -169,6 +159,9 @@ if (!doc.elementsFromPoint) {
 	check("the saved page entry keeps the mouse up handler of the page", pageDoc.documentElement.onmouseup === pageMouseUp, true);
 	const innerElement = pageDoc.getElementById("host").shadowRoot.querySelector("#inner");
 	check("the saved page entry repairs the nesting inside a shadow root", innerElement.parentElement && innerElement.parentElement.tagName.toLowerCase(), "section");
+	check("the saved page entry moves a misplaced element under its parent", pageDoc.getElementById("moved").parentElement.id, "outer");
+	check("and recreates an element the parser dropped", pageDoc.getElementById("field").parentElement.id, "dropped");
+	check("and removes the track ids of the page", pageDoc.body.querySelectorAll("[data-sf-nesting-track-id]").length, 0);
 	check("and removes the track ids there", pageDoc.getElementById("host").shadowRoot.querySelectorAll("[data-sf-nesting-track-id]").length, 0);
 	delete globalThis.document;
 }

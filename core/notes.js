@@ -21,7 +21,6 @@
  *   Source.
  */
 
-import { NESTING_TRACK_ID_ATTRIBUTE_NAME } from "./constants.js";
 
 const NOTE_TAGNAME = "single-file-note";
 const NOTE_CLASS = "note";
@@ -345,7 +344,6 @@ const HIGHLIGHTS_STYLESHEET = minifyText(`
 export {
 	init,
 	restoreShadowRoots,
-	repairNesting,
 	serializeNotes,
 	insertHighlightsStylesheet,
 	getShadowRoot,
@@ -915,33 +913,6 @@ function restoreShadowRoots(node) {
 			if (shadowRoot) {
 				restoreShadowRoots(shadowRoot);
 			}
-		}
-	});
-}
-
-function repairNesting(doc) {
-	const trackedElements = new Map();
-	getTrackedElements(doc, trackedElements);
-	trackedElements.forEach((element, trackId) => {
-		const trackIdParts = trackId.split(".");
-		if (trackIdParts.length > 1) {
-			const expectedParent = trackedElements.get(trackIdParts.slice(0, -1).join("."));
-			if (expectedParent && element.parentElement !== expectedParent) {
-				expectedParent.appendChild(element);
-			}
-		}
-	});
-	trackedElements.forEach(element => element.removeAttribute(NESTING_TRACK_ID_ATTRIBUTE_NAME));
-}
-
-function getTrackedElements(rootNode, trackedElements) {
-	rootNode.querySelectorAll("*").forEach(element => {
-		if (element.hasAttribute(NESTING_TRACK_ID_ATTRIBUTE_NAME)) {
-			trackedElements.set(element.getAttribute(NESTING_TRACK_ID_ATTRIBUTE_NAME), element);
-		}
-		const shadowRoot = getShadowRoot(element);
-		if (shadowRoot) {
-			getTrackedElements(shadowRoot, trackedElements);
 		}
 	});
 }
