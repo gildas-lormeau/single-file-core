@@ -57,6 +57,42 @@ check("control: no transform reports the text as is", elementCharacters({ "text-
 check("a pseudo-element content is transformed too", chars(helper.getPseudoElementCharacters(style({ content: "\"é\"", "text-transform": "uppercase" }), paragraph)).includes("É"), true);
 check("a marker is transformed too", chars(marker({ "list-style-type": "lower-alpha" }, { content: "normal", "text-transform": "uppercase" })).includes("A"), true);
 
+// A counter style that runs out of its range falls back to decimal, and a negative number takes a
+// minus sign: "upper-roman" starting at 4998 draws "4998." and a list starting at -2 draws "-2.".
+// The digits and the sign are reported with every counter style that draws text
+check("a roman marker reports the digits it falls back to", chars(marker({ "list-style-type": "upper-roman" })).includes("0123456789"), true);
+check("a decimal marker reports the minus sign", chars(marker({ "list-style-type": "decimal" })).includes("-"), true);
+check("control: a disc marker still reports no character", chars(marker({ "list-style-type": "disc" })), "");
+
+// "uppercase full-width" draws the full-width capitals: the full-width forms of the source text
+// alone were reported
+check("uppercase full-width reports the full-width capitals", chars(elementCharacters({ "text-transform": "uppercase full-width" })).includes("ＬＡＮ"), true);
+check("in either order", chars(elementCharacters({ "text-transform": "full-width uppercase" })).includes("ＬＡＮ"), true);
+check("control: full-width alone reports no capital", chars(elementCharacters({ "text-transform": "full-width" })).includes("ＬＡＮ"), false);
+
+// ::first-letter and ::first-line cover the text of the descendants of their element, and can have
+// a font and a text-transform of their own. They were given the characters of the text nodes of the
+// element itself, transformed with its style: "<p><span>élan</span></p>" reported nothing for the
+// font of the first letter. When their style differs from the one of the element, the whole text
+// is reported, with their own transform
+{
+	const nestedDocument = new globalThis.DOMParser().parseFromString("<html><body><p id=\"n\"><span>élan</span> vital</p><input id=\"i\" placeholder=\"hint\"></body></html>", "text/html");
+	const nested = nestedDocument.getElementById("n");
+	const input = nestedDocument.getElementById("i");
+	// the element classes of the test DOM, which the reader of the text nodes tests the children against
+	const win = { HTMLElement: Object.getPrototypeOf(nested.constructor), SVGElement: class { } };
+	globalThis.HTMLElement = globalThis.HTMLElement || win.HTMLElement;
+	globalThis.SVGElement = globalThis.SVGElement || win.SVGElement;
+	const own = helper.getElementCharacters(win, nested, style({ "font-family": "A", "text-transform": "none" }));
+	const textPseudo = pseudoStyle => helper.getTextPseudoElementCharacters(nested, style({ "font-family": "A", "text-transform": "none" }), style(pseudoStyle), own);
+	check("control: the element reports its own text nodes", chars(own), " vital");
+	check("a first letter in another font reports the text of the descendants", chars(textPseudo({ "font-family": "B", "text-transform": "none" })).includes("élan"), true);
+	check("a first letter with its own transform reports the transformed text", chars(textPseudo({ "font-family": "A", "text-transform": "uppercase" })).includes("ÉLAN"), true);
+	check("control: a first letter styled as its element reports what the element does", textPseudo({ "font-family": "A", "text-transform": "none" }), own);
+	check("a placeholder with a transform reports the transformed text", chars(helper.getPlaceholderCharacters(input, style({ "text-transform": "uppercase" }))).includes("HINT"), true);
+	check("control: a placeholder without a transform reports its text", helper.getPlaceholderCharacters(input, style({ "text-transform": "none" })), { characters: "hint" });
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);

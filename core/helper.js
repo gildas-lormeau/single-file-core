@@ -120,6 +120,8 @@ const REGEXP_GENERATED_CONTENT_IMAGE = /(url|image-set|-webkit-image-set|linear-
 const REGEXP_BACKSLASH = /\\/;
 const REGEXP_TEXT_TRANSFORM_SEPARATOR = /\s+/;
 const MARKER_SUFFIX = ". ";
+const MARKER_FALLBACK_CHARACTERS = "0123456789-";
+const TEXT_STYLE_PROPERTY_NAMES = ["font-family", "text-transform", "font-variant-caps"];
 const BROWSER_LABEL_INPUT_TYPES = ["submit", "reset"];
 const REGEXP_COLLAPSIBLE_SPACE = /[\t\n\f\r]/;
 const ELLIPSIS_CHARACTERS = "\u2026.";
@@ -220,6 +222,8 @@ export {
 	getElementCharacters,
 	getPseudoElementCharacters,
 	getMarkerCharacters,
+	getTextPseudoElementCharacters,
+	getPlaceholderCharacters,
 	normalizeSerializedCSSText,
 	initDoc,
 	preProcessDoc,
@@ -877,11 +881,14 @@ function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map
 							getUsedFont(markerStyle, data.usedFonts, data.usedFontsCharacters, getMarkerCharacters(markerStyle, computedStyle, element));
 						}
 						if (BLOCK_CONTAINER_DISPLAY_VALUES.includes(display)) {
-							getUsedFont(getComputedStyle(win, element, ":first-letter"), data.usedFonts, data.usedFontsCharacters, elementCharacters);
-							getUsedFont(getComputedStyle(win, element, "::first-line"), data.usedFonts, data.usedFontsCharacters, elementCharacters);
+							const firstLetterStyle = getComputedStyle(win, element, ":first-letter");
+							getUsedFont(firstLetterStyle, data.usedFonts, data.usedFontsCharacters, getTextPseudoElementCharacters(element, computedStyle, firstLetterStyle, elementCharacters));
+							const firstLineStyle = getComputedStyle(win, element, "::first-line");
+							getUsedFont(firstLineStyle, data.usedFonts, data.usedFontsCharacters, getTextPseudoElementCharacters(element, computedStyle, firstLineStyle, elementCharacters));
 						}
 						if ((tagName == "INPUT" || tagName == "TEXTAREA") && element.getAttribute("placeholder")) {
-							getUsedFont(getComputedStyle(win, element, "::placeholder"), data.usedFonts, data.usedFontsCharacters, { characters: element.getAttribute("placeholder") });
+							const placeholderStyle = getComputedStyle(win, element, "::placeholder");
+							getUsedFont(placeholderStyle, data.usedFonts, data.usedFontsCharacters, getPlaceholderCharacters(element, placeholderStyle));
 						}
 						if (tagName == "INPUT" && element.type == "file") {
 							getUsedFont(getComputedStyle(win, element, "::file-selector-button"), data.usedFonts, data.usedFontsCharacters, { characters: "", unknown: true });
@@ -1222,7 +1229,7 @@ function getMarkerCharacters(markerStyle, computedStyle, element) {
 	const listStyleType = computedStyle ? computedStyle.getPropertyValue("list-style-type").trim() : "";
 	if (Object.prototype.hasOwnProperty.call(COUNTER_STYLE_CHARACTERS, listStyleType)) {
 		const characters = COUNTER_STYLE_CHARACTERS[listStyleType];
-		return transformCharacters({ characters: characters ? characters + MARKER_SUFFIX : "" }, markerStyle || computedStyle, element);
+		return transformCharacters({ characters: characters ? characters + MARKER_FALLBACK_CHARACTERS + MARKER_SUFFIX : "" }, markerStyle || computedStyle, element);
 	}
 	REGEXP_QUOTED_STRING.lastIndex = 0;
 	const match = REGEXP_QUOTED_STRING.exec(listStyleType);
@@ -1233,6 +1240,25 @@ function getMarkerCharacters(markerStyle, computedStyle, element) {
 	return { characters: "", unknown: true };
 }
 
+function getTextPseudoElementCharacters(element, computedStyle, pseudoElementStyle, elementCharacters) {
+	const styleChanged = Boolean(computedStyle) && Boolean(pseudoElementStyle) &&
+		TEXT_STYLE_PROPERTY_NAMES.some(name => pseudoElementStyle.getPropertyValue(name) != computedStyle.getPropertyValue(name));
+	if (styleChanged) {
+		const { characters, unknown } = transformCharacters({ characters: element.textContent || "" }, pseudoElementStyle, element);
+		const drawnCharacters = { characters: elementCharacters.characters + characters };
+		if (elementCharacters.unknown || unknown) {
+			drawnCharacters.unknown = true;
+		}
+		return drawnCharacters;
+	} else {
+		return elementCharacters;
+	}
+}
+
+function getPlaceholderCharacters(element, placeholderStyle) {
+	return transformCharacters({ characters: element.getAttribute("placeholder") || "" }, placeholderStyle, element);
+}
+
 function transformCharacters(drawnCharacters, computedStyle, element) {
 	const textTransform = computedStyle && computedStyle.getPropertyValue("text-transform");
 	const fontVariantCaps = computedStyle && computedStyle.getPropertyValue("font-variant-caps").trim();
@@ -1241,7 +1267,7 @@ function transformCharacters(drawnCharacters, computedStyle, element) {
 		return drawnCharacters;
 	}
 	const sourceCharacters = drawnCharacters.characters;
-	let characters = sourceCharacters, unknown = drawnCharacters.unknown;
+	let characters = sourceCharacters, unknown = drawnCharacters.unknown, fullWidth = false;
 	const langElement = element && element.closest && element.closest("[lang]");
 	const lang = langElement && langElement.getAttribute("lang");
 	if (capitalsDrawn) {
@@ -1257,7 +1283,7 @@ function transformCharacters(drawnCharacters, computedStyle, element) {
 			} else if (value == "lowercase") {
 				characters += sourceCharacters.toLowerCase() + (lang ? sourceCharacters.toLocaleLowerCase(lang) : "");
 			} else if (value == "full-width") {
-				characters += getFullWidthCharacters(sourceCharacters);
+				fullWidth = true;
 			} else {
 				unknown = true;
 			}
@@ -1266,6 +1292,9 @@ function transformCharacters(drawnCharacters, computedStyle, element) {
 			unknown = true;
 		}
 	});
+	if (fullWidth) {
+		characters += getFullWidthCharacters(characters);
+	}
 	return { characters, unknown };
 }
 
