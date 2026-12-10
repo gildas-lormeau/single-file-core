@@ -49,6 +49,7 @@ const UNREGISTER_GET_ADOPTED_STYLESHEETS_REQUEST_EVENT = SINGLE_FILE_PREFIX + "u
 const CLEAR_ADOPTED_STYLESHEETS_CACHE_EVENT = SINGLE_FILE_PREFIX + "clear-adopted-stylesheets-cache";
 const ON_INIT_USERSCRIPT_EVENT = SINGLE_FILE_PREFIX + "user-script-init";
 const OUT_OF_FLOW_POSITIONS = ["absolute", "fixed"];
+const KEPT_CONTENT_SELECTOR = "details, datalist";
 const REFERENCED_BOX_PROPERTY_NAMES = ["anchor-name", "counter-increment", "counter-reset", "counter-set"];
 const NONE_VALUE = "none";
 const REMOVED_CONTENT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "removed-content";
@@ -839,7 +840,7 @@ function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map
 				}
 				if ((element instanceof win.HTMLElement) || (element instanceof globalThis.HTMLElement)) {
 					if (options.removeHiddenElements) {
-						elementKept = ((ascendantHidden || headChild) && KEPT_TAG_NAMES.includes(element.tagName.toUpperCase())) || element.closest("details") || testInvokedElement(element, doc, data);
+						elementKept = ((ascendantHidden || headChild) && KEPT_TAG_NAMES.includes(element.tagName.toUpperCase())) || element.closest(KEPT_CONTENT_SELECTOR) || testInvokedElement(element, doc, data);
 						if (!elementKept) {
 							elementHidden = ascendantHidden || testHiddenElement(element, computedStyle);
 							if (elementHidden && !IGNORED_TAG_NAMES.includes(element.tagName.toUpperCase())) {

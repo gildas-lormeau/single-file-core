@@ -37,6 +37,7 @@ document.body.innerHTML = `
 	<div id="absolute-counter-reset" style="position:absolute;opacity:0;counter-reset:step"></div>
 	<div id="absolute-anchor" style="position:absolute;visibility:hidden;anchor-name:--anchor"></div>
 	<div id="absolute-none" style="position:absolute;visibility:hidden;counter-increment:none"></div>
+	<input list="choices"><datalist id="choices" style="display:none"><option id="choice" value="one"></option></datalist>
 `;
 
 helper.preProcessDoc(document, window, { removeHiddenElements: true });
@@ -60,6 +61,11 @@ check("an invisible empty box stepping a counter is not marked hidden", marked("
 check("one resetting a counter neither", marked("absolute-counter-reset", HIDDEN), false);
 check("one naming an anchor neither", marked("absolute-anchor", HIDDEN), false);
 check("control: counter-increment:none changes nothing", marked("absolute-none", HIDDEN), true);
+// A datalist is never displayed (the style attribute stands here for the rule of the browser, which
+// the test DOM does not have), but its options are the suggestions of the input naming it: marked
+// hidden, it was saved empty and the input of the saved page offered nothing (seen 2026-12-10).
+check("a datalist is not marked hidden", marked("choices", HIDDEN), false);
+check("its options are not marked removed", marked("choice", REMOVED) || marked("choice", HIDDEN), false);
 
 if (failed) {
 	console.log("FAILED");
