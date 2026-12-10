@@ -58,6 +58,8 @@ const LAYER_KEYWORD = "layer";
 const SUPPORTS_KEYWORD = "supports";
 const NAMESPACE_KEYWORD = "namespace";
 const STATEMENT_KEYWORDS = ["charset", "import", LAYER_KEYWORD];
+const IGNORED_RULE_TYPES = ["CDO", "CDC"];
+const IMPORTED_LAYER_NAME_PREFIX = "sf-imported-layer-";
 const ID_ATTRIBUTE_NAME = "id";
 const LINK_FETCH_ATTRIBUTE_NAMES = ["rel", "href", "type", "media", "as", "crossorigin", "integrity",
 	"referrerpolicy", "hreflang", "sizes", "imagesrcset", "imagesizes", "fetchpriority"];
@@ -123,7 +125,7 @@ function getProcessorHelperClass(utilInstance) {
 						importFound = await this.resolveImportURLs(stylesheet, baseURI, options, workStyleElement);
 					}
 					if (importFound) {
-						const flattenedStylesheets = flattenImportedStylesheets(stylesheet);
+						const flattenedStylesheets = flattenImportedStylesheets(stylesheet, options);
 						stylesheet = flattenedStylesheets.pop();
 						this.insertPrecedingStylesheets(element, stylesheetInfo, flattenedStylesheets, stylesheets, options);
 					}
@@ -874,19 +876,21 @@ function getProcessorHelperClass(utilInstance) {
 	};
 }
 
-function flattenImportedStylesheets(stylesheet) {
+function flattenImportedStylesheets(stylesheet, options) {
 	if (cssTree.find(stylesheet, isNamespaceRule)) {
 		const parts = [];
 		collectStylesheetParts(stylesheet.children, [], parts);
+		const layerNames = getSharedLayerNames(parts, options);
 		const groups = [];
 		parts.forEach(part => {
 			const namespaces = part.namespaces.join("");
+			const statements = part.statements.map(ruleData => cssTree.generate(ruleData)).join("");
 			let group = groups[groups.length - 1];
-			if (!group || group.namespaces != namespaces) {
-				group = { namespaces, content: namespaces };
+			if (!group || group.namespaces != namespaces || statements) {
+				group = { namespaces, content: statements + namespaces };
 				groups.push(group);
 			}
-			group.content += generateStylesheetPart(part);
+			group.content += generateStylesheetPart(part, layerNames);
 		});
 		if (groups.length) {
 			return groups.map(group => parseStylesheet(group.content));
@@ -905,15 +909,33 @@ function collectStylesheetParts(children, wrappers, parts) {
 			collectStylesheetParts(importedStylesheet.children, wrappers.concat(importedStylesheet.wrappers), parts);
 		} else if (namespacesAllowed && isNamespaceRule(ruleData)) {
 			namespaces.push(cssTree.generate(ruleData));
-		} else {
-			namespacesAllowed = namespacesAllowed && isStatementRule(ruleData);
+		} else if (!namespacesAllowed || !IGNORED_RULE_TYPES.includes(ruleData.type)) {
+			const statementRule = isStatementRule(ruleData);
+			namespacesAllowed = namespacesAllowed && statementRule;
 			if (!part) {
-				part = { namespaces, wrappers, rules: [] };
+				part = { namespaces, statements: [], wrappers, rules: [] };
 				parts.push(part);
 			}
-			part.rules.push(ruleData);
+			if (namespacesAllowed && statementRule && !namespaces.length && !wrappers.length && !part.rules.length) {
+				part.statements.push(ruleData);
+			} else {
+				part.rules.push(ruleData);
+			}
 		}
 	});
+}
+
+function getSharedLayerNames(parts, options) {
+	const wrapperCounts = new Map();
+	const layerNames = new Map();
+	parts.forEach(part => part.wrappers.forEach(wrapper => wrapperCounts.set(wrapper, (wrapperCounts.get(wrapper) || 0) + 1)));
+	wrapperCounts.forEach((count, wrapper) => {
+		if (count > 1 && wrapper.name.toLowerCase() == LAYER_KEYWORD && !wrapper.prelude) {
+			options.importedLayerIndex = (options.importedLayerIndex || 0) + 1;
+			layerNames.set(wrapper, IMPORTED_LAYER_NAME_PREFIX + options.importedLayerIndex);
+		}
+	});
+	return layerNames;
 }
 
 function getImportedStylesheet(stylesheet) {
@@ -931,11 +953,12 @@ function getImportedStylesheet(stylesheet) {
 	return { children, wrappers };
 }
 
-function generateStylesheetPart({ wrappers, rules }) {
+function generateStylesheetPart({ wrappers, rules }, layerNames) {
 	let content = rules.map(ruleData => cssTree.generate(ruleData)).join("");
 	for (let indexWrapper = wrappers.length - 1; indexWrapper >= 0; indexWrapper--) {
 		const { name, prelude } = wrappers[indexWrapper];
-		content = "@" + name + (prelude ? " " + cssTree.generate(prelude) : "") + "{" + content + "}";
+		const layerName = layerNames.get(wrappers[indexWrapper]);
+		content = "@" + name + (layerName ? " " + layerName : prelude ? " " + cssTree.generate(prelude) : "") + "{" + content + "}";
 	}
 	return content;
 }

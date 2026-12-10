@@ -96,6 +96,39 @@ check("a namespace rule that is invalid in the page is not made valid",
 		{ "e.css": "rect.first { fill: lime } @namespace url(\"" + SVG + "\"); rect.second { fill: lime }" }),
 	["rect.first{fill:lime}rect.second{fill:lime}p.last{color:rgb(7,8,9)}"]);
 
+// An import with a bare "layer" puts the sheet in an anonymous layer, and two anonymous layers are
+// two layers. The sheet was written in two pieces, each in its own "@layer{}", so a rule of the
+// first piece no longer won against a weaker rule of the second (measured in Chrome 158 and Firefox
+// 161, 2026-12-10: red in the page, green once saved). The layer is given a name when it is cut.
+check("an anonymous layer cut in two stays one layer",
+	await sheets("<style>@import \"outer.css\" layer; p.last { color: rgb(7, 8, 9) }</style>", {
+		"outer.css": "@import \"c.css\"; .x { fill: green }",
+		"c.css": "@namespace url(\"" + SVG + "\"); #id .x { fill: red }"
+	}),
+	["@namespace url(" + SVG + ");@layer sf-imported-layer-1{#id .x{fill:red}}", "@layer sf-imported-layer-1{.x{fill:green}}p.last{color:rgb(7,8,9)}"]);
+check("control: an anonymous layer written in one piece keeps no name",
+	await sheets("<style>@import \"b.css\" layer; p.last { color: rgb(7, 8, 9) }</style>",
+		{ "b.css": "@namespace svg url(\"" + SVG + "\"); svg|rect.case-b { fill: lime }" }),
+	["@namespace svg url(" + SVG + ");@layer{svg|rect.case-b{fill:lime}}", "p.last{color:rgb(7,8,9)}"]);
+
+// An import that is not pasted (a data: URI) stays a rule, and an @import is only valid before the
+// namespace rules: it was written after them and ignored (measured the same day).
+check("an import left as a rule is written before the namespace rules",
+	await sheets("<style>@import \"a.css\"; @import url(\"data:text/css,.d%7Bcolor:red%7D\"); @namespace svg url(\"" + SVG + "\"); svg|rect { fill: lime }</style>",
+		{ "a.css": ".plain { color: blue }" }),
+	[".plain{color:blue}", "@import url(data:text/css,.d%7Bcolor:red%7D);@namespace svg url(" + SVG + ");svg|rect{fill:lime}"]);
+check("control: written after a namespace rule in the page, where it is ignored, it is not moved before it",
+	await sheets("<style>@import \"a.css\"; @namespace svg url(\"" + SVG + "\"); @import url(\"data:text/css,.d%7Bcolor:red%7D\"); svg|rect { fill: lime }</style>",
+		{ "a.css": ".plain { color: blue }" }),
+	[".plain{color:blue}", "@namespace svg url(" + SVG + ");svg|rect{fill:lime}"]);
+
+// "<!--" and "-->" are ignored at the top of a stylesheet. Read as a rule, the first one made the
+// namespace rule that follows look misplaced: it was written after the pasted import and ignored.
+check("a comment delimiter before the namespace rule does not make it invalid",
+	await sheets("<style><!-- @import \"a.css\"; @namespace svg url(\"" + SVG + "\"); svg|rect { fill: lime } --></style>",
+		{ "a.css": ".plain { color: blue }" }),
+	[".plain{color:blue}", "@namespace svg url(" + SVG + ");svg|rect{fill:lime}-->"]);
+
 // A linked stylesheet goes through another function than a style element.
 check("a linked stylesheet is split the same way",
 	await sheets("<link rel=\"stylesheet\" href=\"linked.css\">", {
