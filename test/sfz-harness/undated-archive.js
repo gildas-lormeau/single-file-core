@@ -63,6 +63,22 @@ for (const { label, options } of FORMATS) {
 	check("the manifest of that second save has no archiveTime", "archiveTime" in JSON.parse(await readText(await readEntries(bytes), "manifest.json")), false);
 }
 
+// the root folder of an archive is named from the time of the save and the tab: with the option it
+// still was, so the archive gave the date away in the name of every entry and two saves differed.
+// It is named from a number computed from the address of the page instead
+{
+	const options = { selfExtractingArchive: false, createRootDirectory: true };
+	const first = await savePage(FIRST_DATE, { ...options, removeSavedDate: true });
+	const second = await savePage(SECOND_DATE, { ...options, removeSavedDate: true });
+	const getRoots = async bytes => Array.from(new Set((await readEntries(bytes)).map(entry => entry.filename.split("/")[0]))).join();
+	check("an archive with a root folder is the same when saved at another date", sameBytes(first, second) || "first difference at " + firstDifference(first, second), true);
+	// the reader of the archives only takes a root folder made of digits and underscores
+	check("the root folder holds no time and is one the reader accepts", /^\d{1,10}$/.test(await getRoots(first)) || await getRoots(first), true);
+	const { bytes: other } = await runProcess(makePageData(SEED, SIZE), makeOptions({ url: PAGE_URL + "?other", ...options, removeSavedDate: true }), FIRST_DATE);
+	check("another page gets another root folder", await getRoots(other) != await getRoots(first), true);
+	check("the root folder is still named from the time without the option", /^\d{13}_0$/.test(await getRoots(await savePage(FIRST_DATE, options))), true);
+}
+
 // The multi-page writer adds entries of its own (the list of pages, the table of contents) and
 // dates them with the current time: frozen here at one date, and read from the real clock for the
 // second archive. The pages inside are the same bytes in both.

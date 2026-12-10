@@ -189,6 +189,9 @@ const STAGES = [{
 	sequential: [
 		{ action: "loadOptionsFromPage" },
 		{ option: "saveFilenameTemplateData", action: "saveFilenameTemplateData" },
+	],
+	parallel: [
+		{ action: "setInfobarContent" }
 	]
 }];
 
@@ -2419,6 +2422,9 @@ class Processor {
 			publisher: publisherElement && publisherElement.content ? publisherElement.content.trim() : "",
 			heading: headingElement && headingElement.textContent ? headingElement.textContent.trim() : ""
 		};
+	}
+
+	async setInfobarContent() {
 		this.options.infobarContent = await util.evalTemplate(this.options.infobarTemplate, this.options, null, this.doc, { dontReplaceSlash: true });
 	}
 }

@@ -115,6 +115,8 @@ const UNDATED_ENTRY_YEAR = 1980;
 const browser = globalThis.browser;
 
 const LINKED_IMAGES_CSP_SOURCES = " http: https:";
+const HASH_OFFSET = 0x811c9dc5;
+const HASH_PRIME = 0x01000193;
 const PROCESS_OPTION_NAMES = [
 	"blockImages",
 	"createRootDirectory",
@@ -173,8 +175,20 @@ async function process(pageData, options, lastModDate = new Date()) {
 		} else {
 			pageData.archiveTime = (new Date()).toISOString();
 		}
-		return addPageResources(zipWriter, pageData, { password: options.password, disableCompression: options.disableCompression }, options.createRootDirectory ? String(Date.now()) + "_" + (options.tabId || 0) + "/" : "", options.url);
+		return addPageResources(zipWriter, pageData, { password: options.password, disableCompression: options.disableCompression }, options.createRootDirectory ? getRootDirectoryName(options) + "/" : "", options.url);
 	}, lastModDate);
+}
+
+function getRootDirectoryName(options) {
+	if (options.removeSavedDate) {
+		let hash = HASH_OFFSET;
+		for (const character of String(options.url || "")) {
+			hash = Math.imul(hash ^ character.codePointAt(0), HASH_PRIME) >>> 0;
+		}
+		return String(hash);
+	} else {
+		return String(Date.now()) + "_" + (options.tabId || 0);
+	}
 }
 
 async function createArchive(pageData, options, script, writeEntries, lastModDate = new Date()) {

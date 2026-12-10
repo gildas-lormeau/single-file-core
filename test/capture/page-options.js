@@ -150,17 +150,6 @@ let failed = false;
 	check("the template of the profile names the file", options.filenameTemplate, "from-the-profile");
 }
 
-if (failed) {
-	console.log("FAILED");
-	Deno.exit(1);
-}
-console.log("OK");
-
-function readElement(content) {
-	const element = OPTIONS_ELEMENT.exec(content);
-	return element ? JSON.parse(element[1]) : {};
-}
-
 // the values of the element are whatever the page wrote: a URL that is not one, a template or a
 // title that is not a text made the save fail, so a page could refuse to be saved. A value of the
 // wrong type is ignored and the one of the profile, or of the page itself, is used
@@ -214,6 +203,34 @@ for (const [label, data, expected] of [
 	check("the element of the body names the file", pageData.filename, "body");
 	check("the element of the body gets the format", bodyData.compressContent, false);
 	check("the element of the head is left alone", "compressContent" in headData, false);
+}
+
+// the infobar of a page saved again: its message was evaluated before the date and the URL of the
+// first save were read back from the element, so the comment gave the first date on one line and
+// the date of the day in the message
+{
+	const { pageData } = await run(pageWith({ saveUrl: ORIGINAL_URL, saveDate: SAVE_TIME, visitDate: SAVE_TIME }), { insertSingleFileComment: true, infobarTemplate: "saved {date-iso} %datetime-custom<en-US|numeric> {url-href}", filenameTemplate: "name {date-iso}" });
+	const comment = /<!--([^]*?)-->/.exec(pageData.content)[1];
+	check("the file name holds the date of the first save", pageData.filename, "name 2000-01-01");
+	check("the comment holds the date of the first save", /saved date: [^\n]*2000/.test(comment), true);
+	check("the message holds the date and the URL of the first save", /info: (.*)/.exec(comment)[1].trim(), "saved 2000-01-01 2000 " + ORIGINAL_URL);
+}
+
+// control: a page saved for the first time has the date of the day in its message
+{
+	const { pageData } = await run(html("<p>page</p>"), { insertSingleFileComment: true, infobarTemplate: "saved {year-utc}", filenameTemplate: "name" });
+	check("the message of a first save holds the current year", /info: saved (\d+)/.exec(pageData.content)[1], String(new Date().getUTCFullYear()));
+}
+
+if (failed) {
+	console.log("FAILED");
+	Deno.exit(1);
+}
+console.log("OK");
+
+function readElement(content) {
+	const element = OPTIONS_ELEMENT.exec(content);
+	return element ? JSON.parse(element[1]) : {};
 }
 
 function pageWith(data) {
