@@ -73,6 +73,8 @@ const CONTENT_TYPES_HTML = ["text/html", "application/xhtml+xml"];
 const EXPECTED_TYPES_MEDIA = ["font", "image", "video", "audio", "model"];
 const EXPECTED_TYPE_IMAGE = "image";
 const EXPECTED_TYPE_DOCUMENT = "document";
+const EXPECTED_TYPE_SCRIPT = "script";
+const UTF8_ENCODING = "utf-8";
 const DATA_URI_PREFIX = "data:";
 const MANIFEST_OUTCOME_EMBEDDED = "embedded";
 const MANIFEST_OUTCOME_FAILED = "failed";
@@ -88,6 +90,7 @@ const URL = globalThis.URL;
 const DOMParser = globalThis.DOMParser;
 const Blob = globalThis.Blob;
 const TextDecoder = globalThis.TextDecoder;
+const TextEncoder = globalThis.TextEncoder;
 const URLSearchParams = globalThis.URLSearchParams;
 
 export {
@@ -241,6 +244,7 @@ function getInstance(utilOptions) {
 		INPUT_VALUE_ATTRIBUTE_NAME: helper.INPUT_VALUE_ATTRIBUTE_NAME,
 		INPUT_CHECKED_ATTRIBUTE_NAME: helper.INPUT_CHECKED_ATTRIBUTE_NAME,
 		ASYNC_SCRIPT_ATTRIBUTE_NAME: helper.ASYNC_SCRIPT_ATTRIBUTE_NAME,
+		SCRIPT_CHARSET_ATTRIBUTE_NAME: helper.SCRIPT_CHARSET_ATTRIBUTE_NAME,
 		SHADOW_ROOT_ATTRIBUTE_NAME: helper.SHADOW_ROOT_ATTRIBUTE_NAME,
 		SLOT_ATTRIBUTE_NAME: helper.SLOT_ATTRIBUTE_NAME,
 		ASSIGNED_SLOT_ATTRIBUTE_NAME: helper.ASSIGNED_SLOT_ATTRIBUTE_NAME,
@@ -383,7 +387,7 @@ function getInstance(utilOptions) {
 					return getFetchResponse(resourceURL, options);
 				} else {
 					setManifestOutcome(entry, MANIFEST_OUTCOME_EMBEDDED);
-					return getFetchResponse(resourceURL, options, buffer, null, contentType);
+					return getFetchResponse(resourceURL, options, buffer, charset, contentType);
 				}
 			} catch (error) {
 				setManifestError(entry, error);
@@ -482,11 +486,33 @@ async function getFailedFetchResponse(resourceURL, options) {
 	return response;
 }
 
+function getUTF8ScriptContent(data, ...charsets) {
+	const firstBytes = new Uint8Array(data.slice(0, 3));
+	const markFound = (firstBytes[0] == 239 && firstBytes[1] == 187 && firstBytes[2] == 191) || (firstBytes[0] == 255 && firstBytes[1] == 254) || (firstBytes[0] == 254 && firstBytes[1] == 255);
+	if (!markFound) {
+		for (const charset of charsets) {
+			if (charset) {
+				try {
+					const decoder = new TextDecoder(charset);
+					return decoder.encoding == UTF8_ENCODING ? data : new TextEncoder().encode(decoder.decode(data));
+					// eslint-disable-next-line no-unused-vars
+				} catch (error) {
+					// ignored
+				}
+			}
+		}
+	}
+	return data;
+}
+
 async function getFetchResponse(resourceURL, options, data, charset, contentType) {
 	if (data) {
 		if (options.asBinary) {
+			if (options.expectedType == EXPECTED_TYPE_SCRIPT) {
+				data = getUTF8ScriptContent(data, charset, options.charset);
+			}
 			if (options.inline) {
-				data = await helper.getDataURI(new Blob([data], { type: contentType + (options.charset ? ";charset=" + options.charset : "") }));
+				data = await helper.getDataURI(new Blob([data], { type: contentType }));
 			} else {
 				data = new Uint8Array(data);
 			}

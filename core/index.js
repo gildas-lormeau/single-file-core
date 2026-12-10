@@ -32,6 +32,7 @@ const Set = globalThis.Set;
 const Map = globalThis.Map;
 const JSON = globalThis.JSON;
 const URL = globalThis.URL;
+const TextDecoder = globalThis.TextDecoder;
 
 let util;
 
@@ -405,9 +406,9 @@ class BatchRequest {
 		this.duplicates = new Map();
 	}
 
-	addURL(resourceURL, { asBinary, expectedType, groupDuplicates, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy } = {}) {
+	addURL(resourceURL, { asBinary, expectedType, groupDuplicates, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy, charset } = {}) {
 		return new Promise((resolve, reject) => {
-			const requestKey = JSON.stringify([resourceURL, asBinary, expectedType, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy]);
+			const requestKey = JSON.stringify([resourceURL, asBinary, expectedType, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy, charset || undefined]);
 			let resourceRequests = this.requests.get(requestKey);
 			if (this.cancelled) {
 				reject();
@@ -450,7 +451,7 @@ class BatchRequest {
 	async processRequest(requestKey) {
 		const options = this.options;
 		const maxParallelRequests = options.maxParallelRequestsPerHost === undefined ? DEFAULT_MAX_PARALLEL_REQUESTS_PER_HOST : options.maxParallelRequestsPerHost;
-		const [resourceURL, asBinary, expectedType, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy] = JSON.parse(requestKey);
+		const [resourceURL, asBinary, expectedType, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy, charset] = JSON.parse(requestKey);
 		const resourceRequests = this.requests.get(requestKey);
 		try {
 			const currentIndexResource = this.indexResource;
@@ -467,6 +468,7 @@ class BatchRequest {
 					inline: !options.compressContent,
 					expectedType,
 					contentType,
+					charset: charset || undefined,
 					maxResourceSize: options.maxResourceSize,
 					maxResourceSizeEnabled: options.maxResourceSizeEnabled,
 					frameId: options.windowId,
@@ -1418,9 +1420,9 @@ class Processor {
 	resetCharsetMeta() {
 		let charset;
 		this.doc.querySelectorAll("meta[charset], meta[http-equiv=\"content-type\"]").forEach(element => {
-			const charsetDeclaration = element.content.split(";")[1];
-			if (charsetDeclaration && !charset) {
-				charset = charsetDeclaration.split("=")[1];
+			const charsetDeclaration = (element.getAttribute("content") || "").split(";")[1];
+			if (!charset) {
+				charset = element.getAttribute("charset") || (charsetDeclaration && charsetDeclaration.split("=")[1]);
 				if (charset) {
 					this.charset = charset.trim().toLowerCase();
 				}
@@ -2171,6 +2173,8 @@ class Processor {
 				element.setAttribute("data-sf-original-src", scriptSrc);
 			}
 			element.removeAttribute("integrity");
+			const documentCharset = element.getAttribute(util.SCRIPT_CHARSET_ATTRIBUTE_NAME) || this.charset;
+			element.removeAttribute(util.SCRIPT_CHARSET_ATTRIBUTE_NAME);
 			if (!this.options.blockScripts) {
 				element.textContent = "";
 				try {
@@ -2181,7 +2185,9 @@ class Processor {
 				}
 				if (testValidURL(resourceURL)) {
 					element.removeAttribute("src");
-					await this.processorHelper.processScript(element, resourceURL, this.options, this.charset, this.batchRequest, this.resources);
+					const charset = element.type == "module" ? UTF8_CHARSET : getScriptCharset(element.getAttribute("charset"), documentCharset);
+					element.removeAttribute("charset");
+					await this.processorHelper.processScript(element, resourceURL, this.options, charset, this.batchRequest, this.resources);
 					if (element.getAttribute("async") == "async" || element.getAttribute(util.ASYNC_SCRIPT_ATTRIBUTE_NAME) == "") {
 						element.setAttribute("async", "");
 					}
@@ -2198,7 +2204,7 @@ class Processor {
 			const scriptElement = this.doc.createElement("script");
 			scriptElement.textContent = "if (CSS && CSS.paintWorklet && CSS.paintWorklet.addModule) {\n";
 			await Promise.all(this.options.worklets.map(async ({ moduleURL, options }) => {
-				await this.processorHelper.processWorklet(scriptElement, moduleURL, options, this.options, this.charset, this.batchRequest, this.resources);
+				await this.processorHelper.processWorklet(scriptElement, moduleURL, options, this.options, UTF8_CHARSET, this.batchRequest, this.resources);
 			}));
 			scriptElement.textContent += "}";
 			this.doc.head.appendChild(scriptElement);
@@ -2720,6 +2726,19 @@ function parseStyleAttribute(content) {
 
 function testValidPath(resourceURL) {
 	return resourceURL && !resourceURL.match(EMPTY_URL);
+}
+
+function getScriptCharset(...charsets) {
+	for (const charset of charsets) {
+		if (charset) {
+			try {
+				return new TextDecoder(charset.trim()).encoding;
+				// eslint-disable-next-line no-unused-vars
+			} catch (error) {
+				// ignored
+			}
+		}
+	}
 }
 
 function testValidURL(resourceURL) {
