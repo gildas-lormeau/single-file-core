@@ -37,6 +37,7 @@ const CHILD_LIST_MUTATION_TYPE = "childList";
 const STYLESHEET_TAG_NAMES = ["STYLE", "LINK"];
 const SCROLLABLE_OVERFLOW_VALUES = ["auto", "scroll", "overlay"];
 const SCROLLABLE_ELEMENT_MIN_SIZE_RATIO = 1 / 3;
+const SCROLLABLE_ELEMENT_MIN_OVERFLOW = 2;
 
 const browser = globalThis.browser;
 const document = globalThis.document;
@@ -109,8 +110,8 @@ function findScrollableElement() {
 
 function isScrollable(element) {
 	const style = globalThis.getComputedStyle(element);
-	return (SCROLLABLE_OVERFLOW_VALUES.includes(style.overflowY) && element.scrollHeight > element.clientHeight) ||
-		(SCROLLABLE_OVERFLOW_VALUES.includes(style.overflowX) && element.scrollWidth > element.clientWidth);
+	return (SCROLLABLE_OVERFLOW_VALUES.includes(style.overflowY) && element.scrollHeight - element.clientHeight >= SCROLLABLE_ELEMENT_MIN_OVERFLOW) ||
+		(SCROLLABLE_OVERFLOW_VALUES.includes(style.overflowX) && element.scrollWidth - element.clientWidth >= SCROLLABLE_ELEMENT_MIN_OVERFLOW);
 }
 
 function resetZoomLevel(options) {
