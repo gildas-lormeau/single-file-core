@@ -12,6 +12,7 @@
 // backslashes, so a style no longer reaches the defect and a script carries the escape instead: the
 // pass never rewrites script text.
 import { capture, html } from "./common.js";
+import * as serializer from "../../modules/html-serializer.js";
 
 const PAGE_URL = "https://example.com/raw-text.html";
 const SVG_RULE = ".list{.theme &>li{mask-image:url(data:image/svg+xml;utf8,<svg\\ xmlns=\\\"http://www.w3.org/2000/svg\\\"><circle\\ r=\\\"1\\\"\\/><\\/svg>)}}";
@@ -51,6 +52,29 @@ let failed = false;
 	const content = await captureBody("<div class=\"a\">x</div>", "<style>.a::after{content:\"<\\/style>\"}</style>");
 	check("a `</style` is still escaped", /<\/style>/i.test(styleContent(content)), false);
 	check("and the rule survives", styleContent(content).includes(".a:after") || styleContent(content).includes(".a::after"), true);
+}
+
+// Only the end tag of the element itself can close it. Every `</` was escaped, and in a script that
+// is not always inside a string: `1</a/.test(x)` compares a number with the result of a regular
+// expression, and `1<\/a/.test(x)` is a syntax error, so the script no longer ran in the saved page
+// (seen in Chrome and Firefox with the scripts kept).
+{
+	const script = "if (1</a/.test(\"a\")) { document.title = \"</div>\"; }";
+	const content = await captureBody("<div>x</div>", `<script>${script}</script>`);
+	check("a `</` that closes nothing is not escaped in a script", scriptContent(content), script);
+}
+{
+	const content = await captureBody("<div class=\"a\">x</div>", "<style>.a::after{content:\"</b>\"}</style>");
+	check("nor in a style", styleContent(content).includes("\"</b>\""), true);
+}
+// The control: a script whose text holds its own end tag, which only the DOM can make.
+{
+	const doc = new globalThis.DOMParser().parseFromString("<html><head></head><body></body></html>", "text/html");
+	const scriptElement = doc.createElement("script");
+	scriptElement.textContent = "document.title = \"</script><p>\" + \"</SCRIPT >\";";
+	doc.body.appendChild(scriptElement);
+	const content = serializer.process(doc, false);
+	check("a `</script` is still escaped", content.includes("document.title = \"<\\/script><p>\" + \"<\\/SCRIPT >\";</script>"), true);
 }
 
 if (failed) {

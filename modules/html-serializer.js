@@ -101,8 +101,11 @@ function serializeTextNode(textNode) {
 		parentTagName = getTagName(parentNode);
 	}
 	if (!parentTagName || TEXT_NODE_TAGS.includes(parentTagName)) {
-		if ((parentTagName == "SCRIPT" && (!parentNode.type || parentNode.type == "text/javascript")) || parentTagName == "STYLE") {
-			return textNode.textContent.replace(/<\//gi, "<\\/");
+		if (parentTagName == "SCRIPT" && (!parentNode.type || parentNode.type == "text/javascript")) {
+			return textNode.textContent.replace(/<\/(script)/gi, "<\\/$1");
+		}
+		if (parentTagName == "STYLE") {
+			return textNode.textContent.replace(/<\/(style)/gi, "<\\/$1");
 		}
 		return textNode.textContent;
 	} else {
@@ -116,7 +119,11 @@ function serializeCommentNode(commentNode) {
 
 function serializeProcessingInstructionNode(processingInstructionNode) {
 	const data = processingInstructionNode.data;
-	return "<?" + processingInstructionNode.target + (data ? " " + data : "") + "?>";
+	const content = "?" + processingInstructionNode.target + (data ? " " + data : "") + "?";
+	if (content.includes(">")) {
+		return "<!--" + content.replace(/--(!?)>/g, "--$1 >") + "-->";
+	}
+	return "<" + content + ">";
 }
 
 function serializeElement(element, compressHTML, omittedEndTagElements) {

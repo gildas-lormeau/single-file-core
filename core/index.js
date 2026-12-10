@@ -1826,7 +1826,10 @@ class Processor {
 			const href = element.getAttribute("href").trim();
 			const scheme = href.match(/^([a-z][a-z0-9+.-]*):/i);
 			if (!scheme || HTTP_SCHEMES.includes(scheme[1].toLowerCase())) {
-				element.setAttribute("href", href.replace(/\?[^#]*/, ""));
+				const fragmentIndex = href.indexOf("#");
+				const url = fragmentIndex == -1 ? href : href.substring(0, fragmentIndex);
+				const fragment = fragmentIndex == -1 ? "" : href.substring(fragmentIndex);
+				element.setAttribute("href", url.replace(/\?.*/, "") + fragment);
 			}
 		});
 	}

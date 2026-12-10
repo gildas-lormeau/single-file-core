@@ -252,6 +252,27 @@ async function captureArchiveStyles(css, options = {}) {
 	return { resources: pageData.resources, content: pageData.content + stylesheet };
 }
 
+// The entries of an archive are written in the order of the resource keys, and the tile of a sprite
+// has a key that is not a number (`1#bookmark`): with one in the page nothing was sorted, and the
+// entries came out in the order the fetches ended, which changes from one save to the next (seen
+// in Chromium: 2, 3, 1, 4...).
+{
+	const firstURL = "https://example.com/first.png";
+	const lastURL = "https://example.com/last.png";
+	const body = "<img src=\"" + firstURL + "\"><img src=\"" + SPRITE_URL + "#bookmark\"><img src=\"" + SPRITE_URL + "#share\"><img src=\"" + lastURL + "\">";
+	const page = html(body, "");
+	const resources = Object.assign(pageResources(page), {
+		[firstURL]: { body: new Uint8Array([...PNG_BYTES, 1]), contentType: "image/png", delay: 30 },
+		[lastURL]: { body: new Uint8Array([...PNG_BYTES, 2]), contentType: "image/png" }
+	});
+	const pageData = await captureArchive(resources, { url: PAGE_URL, content: page, removeAlternativeImages: false });
+	const names = pageData.resources.images.map(resource => resource.name);
+	const indexes = names.map(name => parseInt(name.split("/")[1], 10));
+	check("the archive holds the four images", names.length, 4);
+	check("and lists them in the order of the page, tiles included", indexes, [...indexes].sort((index, otherIndex) => index - otherIndex));
+	check("the tiles of one sprite are in the order of their names", names.filter(name => name.includes("-")).map(name => name.replace(/\d+/, "N")), ["images/N-bookmark.svg", "images/N-share.svg"]);
+}
+
 function pageResources(page) {
 	return {
 		[PAGE_URL]: { body: page },

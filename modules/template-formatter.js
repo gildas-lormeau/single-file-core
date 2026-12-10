@@ -47,6 +47,10 @@ const PUNYCODE_INITIAL_CODE_POINT = 128;
 const REGEXP_CREDENTIAL_OPTION_NAME = /(password|token|secret|key)$/i;
 const CREDENTIAL_OPTION_NAMES = ["httpHeaders", "browserCookies"];
 const REGEXP_IP_ADDRESS = /^(\d+\.){3}\d+$|^\[.*\]$/;
+const MAX_CODE_POINT = 0x10FFFF;
+const MIN_SURROGATE = 0xD800;
+const MAX_SURROGATE = 0xDFFF;
+const REPLACEMENT_CHARACTER = "\uFFFD";
 const REGEXP_ENTITY = /&(#\d+|#[xX][\da-fA-F]+|[a-zA-Z][a-zA-Z\d]*);/g;
 const NAMED_ENTITIES = {
 	amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ",
@@ -639,6 +643,11 @@ function decodeComponent(value) {
 	}
 }
 
+function getReferencedCharacter(codePoint) {
+	const valid = codePoint > 0 && codePoint <= MAX_CODE_POINT && (codePoint < MIN_SURROGATE || codePoint > MAX_SURROGATE);
+	return valid ? String.fromCodePoint(codePoint) : REPLACEMENT_CHARACTER;
+}
+
 function decodeEntities(value) {
 	if (!value || value.search(REGEXP_ENTITY) == -1) {
 		return value;
@@ -652,9 +661,9 @@ function decodeEntities(value) {
 	}
 	return value.replace(REGEXP_ENTITY, (match, name) => {
 		if (name.startsWith("#x") || name.startsWith("#X")) {
-			return String.fromCodePoint(parseInt(name.substring(2), 16));
+			return getReferencedCharacter(parseInt(name.substring(2), 16));
 		} else if (name.startsWith("#")) {
-			return String.fromCodePoint(parseInt(name.substring(1), 10));
+			return getReferencedCharacter(parseInt(name.substring(1), 10));
 		} else {
 			return Object.hasOwn(NAMED_ENTITIES, name) ? NAMED_ENTITIES[name] : match;
 		}

@@ -45,6 +45,11 @@ check("url-pathname keeps its ampersands", await format("{url-pathname}.{filenam
 check("url-search keeps its ampersands", await format("{url-search}.{filename-extension}"), "q=x&amp;y");
 check("an empty value stays empty", await format("%if-empty<{page-heading}|fallback>.{filename-extension}", { heading: "" }), "fallback");
 
+// A numeric reference to no character (above U+10FFFF, a surrogate, zero) threw a RangeError or put
+// a lone surrogate in the filename. An HTML parser gives U+FFFD for these, so does this path.
+check("a reference to no character gives U+FFFD", await format("{page-heading}.{filename-extension}", { heading: "a&#x110000;b&#xD800;c&#0;d&#99999999999;e" }), "a\uFFFDb\uFFFDc\uFFFDd\uFFFDe");
+check("control: the last code point is decoded", await format("{page-heading}.{filename-extension}", { heading: "a&#x10FFFF;b" }), "a\u{10FFFF}b");
+
 // In a browser the decoding goes through a DOMParser, which Deno does not have. The test that
 // decides whether a value holds a character reference used a regular expression with the "g" flag,
 // which remembers where its last match ended: after one decoded value, the next one was tested from

@@ -33,6 +33,17 @@ let failed = false;
 	check("a CDATA section is written as escaped text", content.includes("<p>a</p>1 &lt; 2 &amp; 3"), true);
 	check("and not as a CDATA block", content.includes("<![CDATA["), false);
 }
+// An HTML parser reads `<?` as a comment that ends at the first `>`: the data of an instruction
+// holding one came back cut there, and the rest, `b?>`, was text shown in the saved page (seen in
+// Chrome and Firefox). Such an instruction is written as the comment the parser makes of the others.
+{
+	const doc = new globalThis.DOMParser().parseFromString(XHTML, "application/xhtml+xml");
+	doc.body.appendChild(doc.createProcessingInstruction("note", "a>b"));
+	doc.body.appendChild(doc.createProcessingInstruction("other", "a-->b"));
+	const content = serializer.process(doc, true);
+	check("an instruction holding `>` is written as a comment", content.includes("<p>a</p><!--?note a>b?-->"), true);
+	check("and cannot close that comment early", content.includes("<!--?other a-- >b?-->"), true);
+}
 {
 	const doc = new globalThis.DOMParser().parseFromString(XHTML, "application/xhtml+xml");
 	const html = serializer.process(doc, true);
