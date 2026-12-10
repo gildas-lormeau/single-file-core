@@ -544,21 +544,19 @@ const REGEXP_ALTERNATE_REL = /(^|\s)alternate(\s|$)/i;
 const PAGE_OPTIONS_SELECTOR = "script[type=\"application/json\"][" + SCRIPT_OPTIONS + "]";
 const JSON_ESCAPED_CHARACTER = /</g;
 const JSON_CHARACTER_ESCAPE = "\\u003c";
-const PAGE_FILENAME_OPTION_NAMES = [
-	"saveUrl",
-	"saveDate",
-	"visitDate",
-	"filenameTemplate",
-	"filenameReplacedCharacters",
-	"filenameReplacementCharacter",
-	"filenameReplacementCharacters",
-	"filenameMaxLengthUnit",
-	"filenameMaxLength",
-	"replaceEmojisInFilename",
-	"referrer",
-	"title",
-	"info"
-];
+const PAGE_FILENAME_OPTION_TESTS = {
+	saveUrl: testURL,
+	filenameTemplate: testString,
+	filenameReplacedCharacters: testStrings,
+	filenameReplacementCharacter: testString,
+	filenameReplacementCharacters: testStrings,
+	filenameMaxLengthUnit: testString,
+	filenameMaxLength: Number.isFinite,
+	replaceEmojisInFilename: value => typeof value == "boolean",
+	referrer: testString,
+	title: testString,
+	info: value => Boolean(value) && typeof value == "object" && !Array.isArray(value) && Object.values(value).every(testString)
+};
 const PAGE_FORMAT_OPTION_NAMES = ["compressContent", "selfExtractingArchive", "disableCompression", "extractDataFromPage"];
 const JAVASCRIPT_URI_PROTOCOL = "javascript:";
 const DISABLED_SCRIPT_URI = "javascript:void(0)";
@@ -920,12 +918,12 @@ class Processor {
 	}
 
 	loadOptionsFromPage() {
-		const optionsElement = this.doc.body.querySelector("script[type=\"application/json\"][" + SCRIPT_OPTIONS + "]");
+		const optionsElement = this.doc.body.querySelector(PAGE_OPTIONS_SELECTOR);
 		if (optionsElement) {
 			const options = parsePageOptions(optionsElement);
 			if (options) {
 				const { saveDate, visitDate } = this.options;
-				PAGE_FILENAME_OPTION_NAMES.filter(name => name in options).forEach(name => this.options[name] = options[name]);
+				Object.keys(PAGE_FILENAME_OPTION_TESTS).filter(name => Object.hasOwn(options, name) && PAGE_FILENAME_OPTION_TESTS[name](options[name])).forEach(name => this.options[name] = options[name]);
 				this.options.saveDate = getPageDate(options.saveDate, saveDate);
 				this.options.visitDate = getPageDate(options.visitDate, visitDate);
 			}
@@ -933,17 +931,15 @@ class Processor {
 	}
 
 	saveFilenameTemplateData() {
-		const optionsElement = this.doc.querySelector("script[" + SCRIPT_OPTIONS + "][type=\"application/json\"]");
-		if (optionsElement) {
-			const options = parsePageOptions(optionsElement);
-			if (options) {
-				PAGE_FORMAT_OPTION_NAMES.forEach(name => options[name] = this.options[name]);
-				if (this.options.removeSavedDate) {
-					delete options.saveDate;
-					delete options.visitDate;
-				}
-				optionsElement.textContent = stringifyPageOptions(options);
+		const pageOptionsElement = this.doc.body.querySelector(PAGE_OPTIONS_SELECTOR);
+		const options = pageOptionsElement && parsePageOptions(pageOptionsElement);
+		if (options) {
+			PAGE_FORMAT_OPTION_NAMES.forEach(name => options[name] = this.options[name]);
+			if (this.options.removeSavedDate) {
+				delete options.saveDate;
+				delete options.visitDate;
 			}
+			pageOptionsElement.textContent = stringifyPageOptions(options);
 		} else {
 			const optionsElement = this.doc.createElement("script");
 			optionsElement.type = "application/json";
@@ -967,7 +963,9 @@ class Processor {
 				title: this.options.title,
 				info: this.options.info
 			});
-			if (this.doc.body.firstChild) {
+			if (pageOptionsElement) {
+				pageOptionsElement.parentNode.replaceChild(optionsElement, pageOptionsElement);
+			} else if (this.doc.body.firstChild) {
 				this.doc.body.insertBefore(optionsElement, this.doc.body.firstChild);
 			} else {
 				this.doc.body.appendChild(optionsElement);
@@ -2687,8 +2685,8 @@ function getParentTrackId(trackId) {
 }
 
 function getPageDate(value, defaultDate) {
-	const date = new Date(value);
-	return value === undefined || isNaN(date.getTime()) ? defaultDate : date;
+	const date = typeof value == "number" || testString(value) ? new Date(value) : undefined;
+	return date === undefined || isNaN(date.getTime()) ? defaultDate : date;
 }
 
 function appendAdoptedStylesheets(rootElement, adoptedStyleSheets, processorHelper) {
@@ -2699,6 +2697,23 @@ function appendAdoptedStylesheets(rootElement, adoptedStyleSheets, processorHelp
 		return null;
 	}
 	return lastStylesheetElement;
+}
+
+function testString(value) {
+	return typeof value == "string";
+}
+
+function testStrings(value) {
+	return Array.isArray(value) && value.every(testString);
+}
+
+function testURL(value) {
+	try {
+		return testString(value) && Boolean(new URL(value));
+		// eslint-disable-next-line no-unused-vars
+	} catch (error) {
+		return false;
+	}
 }
 
 function stringifyPageOptions(options) {

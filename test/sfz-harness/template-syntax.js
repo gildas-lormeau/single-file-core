@@ -84,6 +84,19 @@ const startTime = Date.now();
 check("unclosed nested calls are plain text", await format("%a<".repeat(40)), "%a<".repeat(40));
 check("unclosed nested calls are parsed quickly", Date.now() - startTime < 2000, true);
 
+// calls nested too deeply overflowed the stack of the parser, near 1,500 levels in Chrome, which
+// made the save fail: a page saved with its filename data can carry such a template. Past 100
+// levels the template is written as it is. The names of the built-in properties of an object
+// are not variables or functions either: "{constructor}" made the save fail
+check("100 nested calls are evaluated", await format("%lowercase<".repeat(100) + "X" + ">".repeat(100)), "x");
+check("101 nested calls are plain text", await format("%lowercase<".repeat(101) + "X" + ">".repeat(101)), "%lowercase<".repeat(101) + "X" + ">".repeat(101));
+check("5,000 nested calls do not fail", await format("%lowercase<".repeat(5000) + "X" + ">".repeat(5000)), "%lowercase<".repeat(5000) + "X" + ">".repeat(5000));
+check("5,000 unclosed calls do not fail", await format("%lowercase<".repeat(5000) + "X"), "%lowercase<".repeat(5000) + "X");
+check("101 calls in a row are not nested", await format("%lowercase<A>".repeat(101)), "a".repeat(101));
+check("an escaped bracket does not count as a level", await format("\\<".repeat(200) + "%lowercase<A>"), "<".repeat(200) + "a");
+check("the name of a built-in property is an unknown variable", await format("[{constructor}]"), "[]");
+check("the name of a built-in property is an unknown function", await format("[%constructor<a>]"), "[]");
+
 if (failed) {
 	Deno.exit(1);
 }

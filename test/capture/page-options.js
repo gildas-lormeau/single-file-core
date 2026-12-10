@@ -161,6 +161,61 @@ function readElement(content) {
 	return element ? JSON.parse(element[1]) : {};
 }
 
+// the values of the element are whatever the page wrote: a URL that is not one, a template or a
+// title that is not a text made the save fail, so a page could refuse to be saved. A value of the
+// wrong type is ignored and the one of the profile, or of the page itself, is used
+for (const [label, data, expected] of [
+	["a URL that is not one", { saveUrl: "x" }, "profile title"],
+	["a numeric URL", { saveUrl: 5 }, "profile title"],
+	["a numeric template", { filenameTemplate: 5 }, "profile title"],
+	["a title that is an object", { title: { a: 1 } }, "profile title"],
+	["a title that is null", { title: null }, "profile title"],
+	["an info that is a text", { info: "x", filenameTemplate: "{page-heading}" }, "heading"],
+	["an info holding a number", { info: { heading: 5 }, filenameTemplate: "{page-heading}" }, "heading"],
+	["replaced characters that are not a list", { filenameReplacedCharacters: "x" }, "profile title"],
+	["a replacement character that is a number", { filenameReplacementCharacter: 5 }, "profile title"],
+	["a maximum length that is a text", { filenameMaxLength: "x" }, "profile title"],
+	["a date that is an object", { saveDate: {}, visitDate: [] }, "profile title"]
+]) {
+	let filename;
+	try {
+		const content = html("<script type=\"application/json\" data-single-file-options>" + JSON.stringify(data) + "</script><h1>heading</h1>", "<title>title</title>");
+		filename = (await run(content, { filenameTemplate: "profile {page-title}", filenameMaxLength: 192, filenameReplacementCharacter: "_", filenameReplacedCharacters: [], filenameReplacementCharacters: [] })).pageData.filename;
+	} catch (error) {
+		filename = "save failed: " + error.message;
+	}
+	check(label + " does not fail the save", filename, expected);
+}
+
+// a date that is null or a boolean is not a date: it was read as 1970
+{
+	const { options } = await run(pageWith({ saveDate: null, visitDate: true }), { filenameTemplate: "name" });
+	check("a null save date is ignored", options.saveDate.getFullYear() > 2000, true);
+	check("a boolean visit date is ignored", Boolean(options.visitDate && options.visitDate.getFullYear() < 2000), false);
+}
+
+// an element that does not hold JSON was kept as it was, and no data was written: it is replaced
+{
+	const { pageData } = await run(html("<p>before</p><script type=\"application/json\" data-single-file-options>{oops</script><p>after</p>"), { saveFilenameTemplateData: true, filenameTemplate: "name" });
+	const elements = pageData.content.match(new RegExp(OPTIONS_ELEMENT.source, "g")) || [];
+	check("one element is left", elements.length, 1);
+	check("it holds the data of the save", readElement(pageData.content).filenameTemplate, "name");
+	check("it stays where the page had it", /before<\/p><script[^>]*data-single-file-options/.test(pageData.content), true);
+}
+
+// the element is read from the body: the format was written to the first one of the document, so
+// with another one in the head the element that names the file did not say the format of the file
+{
+	const element = data => "<script type=\"application/json\" data-single-file-options>" + JSON.stringify(data) + "</script>";
+	const { pageData } = await run(html("<p>page</p>" + element({ filenameTemplate: "body" }), element({ filenameTemplate: "head" })), { saveFilenameTemplateData: true, compressContent: false, filenameTemplate: "profile" });
+	const elements = (pageData.content.match(new RegExp(OPTIONS_ELEMENT.source, "g")) || []).map(text => JSON.parse(OPTIONS_ELEMENT.exec(text)[1]));
+	const bodyData = elements.find(data => data.filenameTemplate == "body") || {};
+	const headData = elements.find(data => data.filenameTemplate == "head") || {};
+	check("the element of the body names the file", pageData.filename, "body");
+	check("the element of the body gets the format", bodyData.compressContent, false);
+	check("the element of the head is left alone", "compressContent" in headData, false);
+}
+
 function pageWith(data) {
 	return html("<script type=\"application/json\" data-single-file-options>" + JSON.stringify(data) + "</script><p>page</p>");
 }

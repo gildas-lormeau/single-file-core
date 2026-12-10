@@ -91,6 +91,13 @@ check("the position counts characters", await format("%index-of<😀abc|b>"), "2
 check("the start position counts characters", await format("%index-of<😀a😀a|a|2>"), "3");
 check("the last position counts characters", await format("%last-index-of<😀a😀a|a>"), "3");
 check("the last position from a start position", await format("%last-index-of<😀a😀a|a|2>"), "1");
+// a start position that is not a number is no start position for the last match, as lastIndexOf
+// does: it was read as 0, so nothing was found. An empty text is found at the start, where the
+// text "undefined" was searched for
+check("a last match with a start position that is not a number", await format("%last-index-of<abcabc|b|x>"), "4");
+check("an empty text is found at the start", await format("%index-of<x|>"), "0");
+check("the text undefined is not what an empty text finds", await format("%index-of<abundefined|>"), "0");
+check("an empty text is found at the end by the last match", await format("%last-index-of<abc|>"), "3");
 check("the padding counts characters", await format("%pad-left<😀|3|0>"), "00😀");
 check("the padding does not cut a character", await format("%pad-right<a|4|😀x>"), "a😀x😀");
 check("the padding of plain characters", await format("%pad-left<ab|5|xy>"), "xyxab");

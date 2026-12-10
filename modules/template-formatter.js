@@ -73,6 +73,10 @@ const EMOJI_MODIFIERS = "(?:\\ufe0f|[\\u{1f3fb}-\\u{1f3ff}])";
 const REGEXP_EMOJI_MODIFIERS = new RegExp(EMOJI_MODIFIERS, "gu");
 
 const VALUE_SLASH = "\u0000";
+const MAX_NESTING_DEPTH = 100;
+const ESCAPE_CHARACTER = "\\";
+const ARGUMENTS_START = "<";
+const ARGUMENTS_END = ">";
 const REGEXP_VALUE_SLASHES = new RegExp(VALUE_SLASH + "+", "g");
 
 let regExpEmojis;
@@ -130,6 +134,9 @@ function getValidDate(value, defaultDate) {
 }
 
 async function evalTemplate(template = "", options, content, doc, context = {}) {
+	if (getNestingDepth(template) > MAX_NESTING_DEPTH) {
+		return template;
+	}
 	const { dontReplaceSlash } = context;
 	const saveDate = getValidDate(options.saveDate, new Date());
 	const visitDate = getValidDate(options.visitDate, saveDate);
@@ -258,8 +265,8 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		"pad-left": (value, length, padString) => getPadding(value, length, padString) + value,
 		"pad-right": (value, length, padString) => value + getPadding(value, length, padString),
 		"repeat": (value, count) => count > 0 ? value.repeat(count) : "",
-		"index-of": (value, searchValue, fromIndex) => getCharacterCount(value, value.indexOf(searchValue, getCodeUnitIndex(value, fromIndex))),
-		"last-index-of": (value, searchValue, fromIndex) => getCharacterCount(value, value.lastIndexOf(searchValue, getCodeUnitIndex(value, fromIndex))),
+		"index-of": (value, searchValue = "", fromIndex) => getCharacterCount(value, value.indexOf(searchValue, getCodeUnitIndex(value, fromIndex))),
+		"last-index-of": (value, searchValue = "", fromIndex) => getCharacterCount(value, value.lastIndexOf(searchValue, isNaN(Number(fromIndex)) ? undefined : getCodeUnitIndex(value, fromIndex))),
 		"length": value => Array.from(value).length,
 		"url-search-name": (index = 0) => params[index] && params[index][0],
 		"url-search-value": (index = 0) => params[index] && params[index][1],
@@ -388,7 +395,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 	}
 	const value = await parse(template, {
 		async callFunction(name, [argument, optionalArguments], lengthData) {
-			const fn = functions[name];
+			const fn = Object.hasOwn(functions, name) && functions[name];
 			if (fn) {
 				if (!optionalArguments) {
 					optionalArguments = [];
@@ -415,7 +422,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			}
 		},
 		getVariableValue(name, lengthData) {
-			const variable = variables[name];
+			const variable = Object.hasOwn(variables, name) && variables[name];
 			if (variable) {
 				const dontReplaceVariableSlash = variable.dontReplaceSlash === undefined ? Boolean(dontReplaceSlash) : variable.dontReplaceSlash;
 				return getValue(variable.getter, dontReplaceVariableSlash, options.filenameReplacementCharacter, lengthData);
@@ -452,6 +459,22 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		variables[prefix + "weekday-utc"] = { getter: () => date.toLocaleDateString(undefined, { weekday: "long", timeZone: "UTC" }) };
 		variables[prefix + "weekday-short-utc"] = { getter: () => date.toLocaleDateString(undefined, { weekday: "short", timeZone: "UTC" }) };
 	}
+}
+
+function getNestingDepth(template) {
+	let depth = 0, maxDepth = 0;
+	for (let index = 0; index < template.length; index++) {
+		const character = template[index];
+		if (character == ESCAPE_CHARACTER) {
+			index++;
+		} else if (character == ARGUMENTS_START) {
+			depth++;
+			maxDepth = Math.max(maxDepth, depth);
+		} else if (character == ARGUMENTS_END && depth) {
+			depth--;
+		}
+	}
+	return maxDepth;
 }
 
 function testValueSlash(value) {
