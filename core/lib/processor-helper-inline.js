@@ -48,6 +48,26 @@ const SCRIPT_TAG_FOUND = /<script/gi;
 const NOSCRIPT_TAG_FOUND = /<noscript/gi;
 const CANVAS_TAG_FOUND = /<canvas/gi;
 const REGEXP_BASE64_DATA_URI = /^(.* )?data:([^;,]*);base64,(.*)$/;
+
+function getBase64Content(data) {
+	let binaryString;
+	try {
+		binaryString = atob(data);
+		// eslint-disable-next-line no-unused-vars
+	} catch (error) {
+		try {
+			binaryString = atob(decodeURIComponent(data));
+			// eslint-disable-next-line no-unused-vars
+		} catch (error) {
+			return;
+		}
+	}
+	const content = new Uint8Array(binaryString.length);
+	for (let index = 0; index < content.length; index++) {
+		content[index] = binaryString.charCodeAt(index);
+	}
+	return content;
+}
 const SINGLE_FILE_VARIABLE_NAME_PREFIX = "--sf-img-";
 const SINGLE_FILE_VARIABLE_MAX_SIZE = 512 * 1024;
 const EMPTY_URL_SOURCE = /^url\(["']?data:[^,]*,?["']?\)/;
@@ -658,12 +678,8 @@ function getProcessorHelperClass(utilInstance) {
 						const match = urlNode.value.match(REGEXP_BASE64_DATA_URI);
 						if (match) {
 							const [, prefix = "", contentType, data] = match;
-							const binaryString = atob(data);
-							const content = new Uint8Array(binaryString.length);
-							for (let index = 0; index < content.length; index++) {
-								content[index] = binaryString.charCodeAt(index);
-							}
-							const result = await fontGlyphsMinifier.process(content, ranges, { brotli: util.brotli });
+							const content = getBase64Content(data);
+							const result = content && await fontGlyphsMinifier.process(content, ranges, { brotli: util.brotli });
 							if (result) {
 								urlNode.value = prefix + await toDataURI(result, contentType);
 							}

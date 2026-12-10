@@ -147,6 +147,35 @@ const woff = buildWoff(font);
 	check("a captured page carries a hollowed WOFF2 font", JSON.stringify(outlinedGlyphs(woff2Info)), JSON.stringify([A, C, VARIANT_1, VARIANT_2, X, LOWER_X]));
 }
 
+// A font the page itself carries as a data URI is read with atob(), which is stricter than the
+// browsers: they decode the percent escapes of the address first. A font written that way, or a
+// data URI that is not base64 at all, made the whole save fail. The first is read after its escapes
+// are decoded, the second is left as the page has it
+{
+	const drawn = [["s", "normal", [[CHAR_A, CHAR_A], [CHAR_C, CHAR_C]], 0]];
+	const base64 = btoa(String.fromCharCode(...font));
+	const capturePage = async data => {
+		const page = html("<p>AC</p>", `<style>@font-face{font-family:"S";src:url("data:font/ttf;base64,${data}") format("truetype")}p{font-family:"S"}</style>`);
+		try {
+			return await capture(new Map([[PAGE_URL, { body: page, contentType: "text/html" }]]), { url: PAGE_URL, content: page, removeUnusedFonts: false, removeUnusedGlyphs: true, usedFonts: [["s", "400", "normal", "normal", "100%"]], usedFontsCharacters: drawn });
+		} catch (error) {
+			return "save failed: " + error.message;
+		}
+	};
+	const readSavedFont = content => {
+		const match = content.match(/data:font\/ttf;base64,([^"')]+)/);
+		return match ? Uint8Array.from(atob(match[1]), character => character.charCodeAt(0)) : null;
+	};
+	const escaped = await capturePage(base64.substring(0, 40) + "%0A" + base64.substring(40).replace(/\+/g, "%2B").replace(/=/g, "%3D"));
+	check("a font written with percent escapes does not fail the save", escaped.startsWith("save failed"), false);
+	check("and it is hollowed", JSON.stringify(outlinedGlyphs(readFont(readSavedFont(escaped)))), JSON.stringify([A, C, VARIANT_1, VARIANT_2, X, LOWER_X]));
+	const invalid = await capturePage("@@@notbase64@@@");
+	check("a data URI that is not base64 does not fail the save", invalid.startsWith("save failed"), false);
+	check("and it is left as the page has it", (invalid.match(/src:url\([^)]*\)/) || [invalid.substring(0, 200)])[0], "src:url(data:font/ttf;base64,@@@notbase64@@@)");
+	const plain = await capturePage(base64);
+	check("control: a plain base64 font is hollowed", JSON.stringify(outlinedGlyphs(readFont(readSavedFont(plain)))), JSON.stringify([A, C, VARIANT_1, VARIANT_2, X, LOWER_X]));
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
