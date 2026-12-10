@@ -578,18 +578,7 @@ function getProcessorHelperClass(utilInstance) {
 				const imageData = options.images[Number(imgElement.getAttribute(util.IMAGE_ATTRIBUTE_NAME))];
 				if (imageData && imageData.replaceable) {
 					imgElement.setAttribute("src", `${PREFIX_DATA_URI_IMAGE_SVG},<svg xmlns="http://www.w3.org/2000/svg" width="${imageData.size.pxWidth}" height="${imageData.size.pxHeight}"><rect fill-opacity="0"/></svg>`);
-					const backgroundStyle = {};
-					const backgroundSize = (imageData.objectFit == "content" || imageData.objectFit == "cover" || imageData.objectFit == "contain") && imageData.objectFit;
-					if (backgroundSize) {
-						backgroundStyle["background-size"] = imageData.objectFit;
-					}
-					if (imageData.objectPosition) {
-						backgroundStyle["background-position"] = imageData.objectPosition;
-					}
-					if (imageData.backgroundColor) {
-						backgroundStyle["background-color"] = imageData.backgroundColor;
-					}
-					this.setBackgroundImage(imgElement, "var(" + variableName + ")", backgroundStyle);
+					imgElement.style.setProperty("content", "var(" + variableName + ")", "important");
 					imgElement.removeAttribute(util.IMAGE_ATTRIBUTE_NAME);
 					return true;
 				}

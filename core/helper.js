@@ -1037,16 +1037,10 @@ function getResourcesInfo(win, doc, element, options, data, elementHidden, compu
 		computedStyle = computedStyle || getComputedStyle(win, element);
 		if (computedStyle && element.complete) {
 			imageData.size = getSize(win, element, computedStyle);
-			const boxShadow = computedStyle.getPropertyValue("box-shadow");
-			const backgroundImage = computedStyle.getPropertyValue("background-image");
-			if ((!boxShadow || boxShadow == "none") &&
-				(!backgroundImage || backgroundImage == "none") &&
+			const content = computedStyle.getPropertyValue("content");
+			if ((!content || content == "normal" || content == "none") &&
 				(imageData.size.pxWidth > 1 || imageData.size.pxHeight > 1)) {
 				imageData.replaceable = true;
-				imageData.backgroundColor = computedStyle.getPropertyValue("background-color");
-				imageData.objectFit = computedStyle.getPropertyValue("object-fit");
-				imageData.boxSizing = computedStyle.getPropertyValue("box-sizing");
-				imageData.objectPosition = computedStyle.getPropertyValue("object-position");
 			}
 		}
 	}
