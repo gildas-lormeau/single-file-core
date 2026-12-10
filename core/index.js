@@ -511,6 +511,7 @@ class BatchRequest {
 // Processor
 // ---------
 const SHADOWROOT_ATTRIBUTE_NAME = "shadowrootmode";
+const SHADOWROOT_SELECTOR = "template[" + SHADOWROOT_ATTRIBUTE_NAME + "]";
 const STYLESHEET_GROUP_KEY_SEPARATOR = "\u0000";
 const SHADOWROOT_DELEGATES_FOCUS = "shadowrootdelegatesfocus";
 const SHADOWROOT_CLONABLE = "shadowrootclonable";
@@ -572,6 +573,7 @@ const HIDDEN_NODE_CLASS_NAME = "sf-unselected";
 const HIDDEN_NODE_SELECTOR_SUFFIX = ":not(#_):not(#_):not(#_)";
 const HIDDEN_SVG_NODE_STYLE = [["display", "block"], ["visibility", "visible"]];
 const IMPORTANT_PRIORITY = "!important";
+const REGEXP_IMPORTANT_PRIORITY = /!\s*important/i;
 const ORDER_DEPENDENT_RULE = /@(layer|import)\b/i;
 const MANIFEST_TOP_WINDOW_ID = "0";
 const WINDOW_ID_SEPARATOR = ".";
@@ -1125,7 +1127,7 @@ class Processor {
 				slotNames.add("");
 			}
 			shadowRootElement.querySelectorAll("slot").forEach(slotElement => {
-				if (slotElement.closest("[" + SHADOWROOT_ATTRIBUTE_NAME + "]") == shadowRootElement && slotNames.has(slotElement.getAttribute("name") || "")) {
+				if (slotElement.closest(SHADOWROOT_SELECTOR) == shadowRootElement && slotNames.has(slotElement.getAttribute("name") || "")) {
 					let element = slotElement;
 					while (element && element != shadowRootElement) {
 						element.setAttribute(util.SELECTED_CONTENT_ATTRIBUTE_NAME, "");
@@ -1167,7 +1169,7 @@ class Processor {
 		}
 
 		function setHiddenNodeStyle(node, style = HIDDEN_NODE_STYLE) {
-			if (node.closest("template") || (node.getAttribute("style") || "").includes(IMPORTANT_PRIORITY)) {
+			if (node.closest("template") || REGEXP_IMPORTANT_PRIORITY.test(node.getAttribute("style") || "")) {
 				style.forEach(([propertyName, value]) => node.style.setProperty(propertyName, value, "important"));
 			} else {
 				node.classList.add(HIDDEN_NODE_CLASS_NAME);
@@ -1772,7 +1774,7 @@ class Processor {
 		Array.from(this.doc.querySelectorAll("style")).filter(element => this.processorHelper.testStylesheetElement(element)).forEach(styleElement => {
 			const content = styleElement.textContent;
 			if (content) {
-				const shadowRootElement = styleElement.closest("[" + SHADOWROOT_ATTRIBUTE_NAME + "]");
+				const shadowRootElement = styleElement.closest(SHADOWROOT_SELECTOR);
 				const hostElement = shadowRootElement && shadowRootElement.parentElement;
 				const groupKey = (hostElement ? hostElement.localName : "") + STYLESHEET_GROUP_KEY_SEPARATOR + content;
 				if (!styleElementGroups.has(groupKey)) {
@@ -1803,7 +1805,7 @@ class Processor {
 			if (element.media) {
 				mediaText = element.media.toLowerCase();
 			}
-			const scope = element.closest("[" + SHADOWROOT_ATTRIBUTE_NAME + "]");
+			const scope = element.closest(SHADOWROOT_SELECTOR);
 			const stylesheetInfo = {
 				mediaText,
 				scoped: Boolean(scope),
@@ -2024,7 +2026,7 @@ class Processor {
 	}
 
 	removeUnusedStyles() {
-		const keepCustomProperties = Boolean(this.options.worklets && this.options.worklets.length);
+		const keepCustomProperties = !this.options.blockScripts || Boolean(this.options.worklets && this.options.worklets.length);
 		this.customPropertiesDeferred = !keepCustomProperties && Array.from(this.doc.querySelectorAll("use")).some(element =>
 			SVG_REFERENCE_ATTRIBUTE_NAMES.some(attributeName => {
 				const value = element.getAttribute(attributeName);

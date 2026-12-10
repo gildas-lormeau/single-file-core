@@ -54,7 +54,7 @@ class StyleSheet {
 		this.disabled = false;
 	}
 	replaceSync(text) {
-		this.cssRules = text.split("\n").filter(Boolean).map(ruleText => ({ cssText: SERIALIZED_TEXTS[ruleText] || ruleText }));
+		this.cssRules = text.split("\n").filter(ruleText => ruleText && !ruleText.startsWith("@import")).map(ruleText => ({ cssText: SERIALIZED_TEXTS[ruleText] || ruleText }));
 	}
 	async replace(text) {
 		this.replaceSync(text);
@@ -113,6 +113,13 @@ let failed = false;
 	changedStylesheet.replaceSync(PLAIN_RULE);
 	changedStylesheet.cssRules[0].cssText = "a { color: blue; }";
 	check("the text given to replaceSync is not answered once a rule was changed", request(getHost([changedStylesheet])), ["a { color: blue; }"]);
+	// A constructed stylesheet ignores @import (the fake above does the same), but the text given to
+	// replaceSync holds it. Written into a <style> element of the saved page, the import was read
+	// again: the imported sheet applied in the saved page and not in the live one (measured in
+	// Chrome 158 and Firefox 161, 2026-12-10).
+	const importStylesheet = new StyleSheet();
+	importStylesheet.replaceSync("@import url(a.css);\n" + PLAIN_RULE);
+	check("the text given to replaceSync is not answered when it holds an @import", request(getHost([importStylesheet])), [PLAIN_RULE_TEXT]);
 }
 {
 	const replacedStylesheet = new StyleSheet();

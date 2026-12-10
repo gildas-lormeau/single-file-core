@@ -47,6 +47,7 @@
 	const GET_ADOPTED_STYLESHEETS_RESPONSE_EVENT = "single-file-response-get-adopted-stylesheets";
 	const CLEAR_ADOPTED_STYLESHEETS_CACHE_EVENT = "single-file-clear-adopted-stylesheets-cache";
 	const EMPTY_DECLARATION_TEXT = ": ;";
+	const REGEXP_IMPORT_RULE = /@import/i;
 	const NEW_FONT_FACE_EVENT = "single-file-new-font-face";
 	const DELETE_FONT_EVENT = "single-file-delete-font";
 	const CLEAR_FONTS_EVENT = "single-file-clear-fonts";
@@ -657,7 +658,7 @@
 		const adoptedStyleSheets = stylesheets.filter(stylesheet => !stylesheet.disabled).map(stylesheet => {
 			if (!adoptedStylesheetsTexts.has(stylesheet)) {
 				const replacedText = adoptedStylesheetsData.get(stylesheet);
-				const text = replacedText !== undefined && testStylesheetText(replacedText, Array.from(stylesheet.cssRules)) ?
+				const text = replacedText !== undefined && !REGEXP_IMPORT_RULE.test(replacedText) && testStylesheetText(replacedText, Array.from(stylesheet.cssRules)) ?
 					replacedText : Array.from(stylesheet.cssRules).map(getRuleText).join("\n");
 				adoptedStylesheetsTexts.set(stylesheet, text);
 			}

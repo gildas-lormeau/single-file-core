@@ -27,7 +27,7 @@ check("control: a name inside a string is not a reference", await save("p{--x:gr
 
 async function save(styles, body = "<p>text</p>", options = {}) {
 	const page = html(body, "<style>" + styles + "</style>");
-	const content = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, removeUnusedStyles: true, compressCSS: true, ...options });
+	const content = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, removeUnusedStyles: true, blockScripts: true, compressCSS: true, ...options });
 	return (content.match(/<style>(.*?)<\/style>/s) || [])[1];
 }
 

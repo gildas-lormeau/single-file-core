@@ -51,7 +51,7 @@ function capturePage(body) {
 		[SPRITE_URL]: { body: SPRITE, contentType: "image/svg+xml" },
 		[LEGACY_SPRITE_URL]: { body: LEGACY_SPRITE, contentType: "image/svg+xml" },
 		[ICON_URL]: { body: IMAGE, contentType: "image/png" }
-	}, { url: PAGE_URL, content: html(STYLE + body), removeUnusedStyles: true });
+	}, { url: PAGE_URL, content: html(STYLE + body), removeUnusedStyles: true, blockScripts: true });
 }
 
 function check(label, actual, expected) {

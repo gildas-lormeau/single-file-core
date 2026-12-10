@@ -70,6 +70,19 @@ let failed = false;
 	check("control: nothing is hidden or removed without the option", content.includes(">top</header>") && content.includes("after the selection") && content.includes("bottom</footer>"), true);
 	check("control: no hidden style is written", content.includes("visibility") || content.includes("sf-unselected"), false);
 }
+// A browser reads "! important" and "!IMPORTANT" as "!important". The test looked for the exact
+// text, so an element writing the priority another way took the class, and its own declarations
+// still won against the class: a box of 100px by 100px stayed on the page (measured in Chrome 158
+// and Firefox 161, 2026-12-10).
+{
+	const page = html(
+		"<header style=\"width:100px ! important\">spaced</header><nav style=\"width:100px !IMPORTANT\">upper case</nav><aside style=\"width:100px\">plain</aside>" +
+		"<main " + SELECTED + ">selected text</main>");
+	const content = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, selected: true });
+	check("an element writing \"! important\" keeps the inline form", /width:\s*0(px)?\s*!important/.test(styleOf(content, "header")) && !/<header[^>]*class=/.test(content), true);
+	check("an element writing \"!IMPORTANT\" keeps the inline form", /width:\s*0(px)?\s*!important/.test(styleOf(content, "nav")) && !/<nav[^>]*class=/.test(content), true);
+	check("control: an element without priority takes the class", /<aside[^>]*class="?sf-unselected/.test(content), true);
+}
 
 if (failed) {
 	console.log("FAILED");

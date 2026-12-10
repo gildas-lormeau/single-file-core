@@ -32,7 +32,7 @@ let failed = false;
 // With the unused-styles pass on, the two icons nothing reads are neither fetched nor kept, every other
 // one is, and the rule that read the "gone" icon is itself gone, which is what made the icon unread.
 {
-	const { requests, content } = await captureIcons({ removeUnusedStyles: true });
+	const { requests, content } = await captureIcons({ removeUnusedStyles: true, blockScripts: true });
 	for (const name of ["used", "base", "inline", "fallback", "queried", "framed", "svg"]) {
 		check(`the ${name} icon (${ICONS[name]}) is fetched`, requests[name], 1);
 		check(`the ${name} icon is kept`, content.includes("--icon-" + name), true);
@@ -50,6 +50,15 @@ let failed = false;
 	const { requests, content } = await captureIcons({ removeUnusedStyles: false });
 	check("every icon is fetched with the pass off", Object.values(requests).every(count => count == 1), true);
 	check("the unused icon is kept with the pass off", content.includes("--icon-unused"), true);
+}
+
+// A script kept in the page can read a custom property no rule reads, with getComputedStyle, so
+// nothing is pruned when the scripts are kept.
+{
+	const { requests, content } = await captureIcons({ removeUnusedStyles: true, blockScripts: false });
+	check("every icon is fetched when the scripts are kept", Object.values(requests).every(count => count == 1), true);
+	check("the unused icon is kept when the scripts are kept", content.includes("--icon-unused"), true);
+	check("control: the rule reading the gone icon is still removed as unused", content.includes(".gone"), false);
 }
 
 if (failed) {
