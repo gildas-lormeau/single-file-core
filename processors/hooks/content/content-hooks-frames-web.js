@@ -67,6 +67,9 @@
 		variationSettings: "font-variation-settings",
 		weight: "font-weight"
 	};
+	const ZOOM_BACKUP_PROPERTY_NAMES = ["transform", "transform-origin", "min-height"];
+	const ZOOM_BACKUP_PROPERTY_PREFIX = "--sf-";
+	const ZOOM_BACKUP_MARKER_PROPERTY_NAME = "--sf-zoom";
 	const FONT_FACE_DEFAULT_VALUES = {
 		ascentOverride: "normal",
 		descentOverride: "normal",
@@ -165,12 +168,7 @@
 
 	function onLoadDeferredContentReset(event) {
 		if (getKeepEmulatedScreenSize(event)) {
-			const minHeight = document.documentElement.style.getPropertyValue("-sf-min-height");
-			const minHeightPriority = document.documentElement.style.getPropertyPriority("-sf-min-height");
-			document.documentElement.style.setProperty("min-height", minHeight, minHeightPriority);
-			document.documentElement.style.removeProperty("-sf-transform");
-			document.documentElement.style.removeProperty("-sf-transform-origin");
-			document.documentElement.style.removeProperty("-sf-min-height");
+			restoreZoomBackups(["min-height"]);
 			resetScreenSize();
 			dispatchResizeEvent();
 		} else {
@@ -179,19 +177,34 @@
 	}
 
 	function onLoadDeferredContentResetZoomLevel() {
-		const transform = document.documentElement.style.getPropertyValue("-sf-transform");
-		const transformPriority = document.documentElement.style.getPropertyPriority("-sf-transform");
-		const transformOrigin = document.documentElement.style.getPropertyValue("-sf-transform-origin");
-		const transformOriginPriority = document.documentElement.style.getPropertyPriority("-sf-transform-origin");
-		const minHeight = document.documentElement.style.getPropertyValue("-sf-min-height");
-		const minHeightPriority = document.documentElement.style.getPropertyPriority("-sf-min-height");
-		document.documentElement.style.setProperty("transform", transform, transformPriority);
-		document.documentElement.style.setProperty("transform-origin", transformOrigin, transformOriginPriority);
-		document.documentElement.style.setProperty("min-height", minHeight, minHeightPriority);
-		document.documentElement.style.removeProperty("-sf-transform");
-		document.documentElement.style.removeProperty("-sf-transform-origin");
-		document.documentElement.style.removeProperty("-sf-min-height");
+		restoreZoomBackups(ZOOM_BACKUP_PROPERTY_NAMES);
 		resetScreenSize();
+	}
+
+	function saveZoomBackups(values) {
+		const style = document.documentElement.style;
+		ZOOM_BACKUP_PROPERTY_NAMES.forEach(propertyName => {
+			const { value, priority } = values[propertyName];
+			if (value) {
+				style.setProperty(ZOOM_BACKUP_PROPERTY_PREFIX + propertyName, value, priority);
+			} else {
+				style.removeProperty(ZOOM_BACKUP_PROPERTY_PREFIX + propertyName);
+			}
+		});
+		style.setProperty(ZOOM_BACKUP_MARKER_PROPERTY_NAME, "1");
+	}
+
+	function restoreZoomBackups(propertyNames) {
+		const style = document.documentElement.style;
+		if (style.getPropertyValue(ZOOM_BACKUP_MARKER_PROPERTY_NAME)) {
+			propertyNames.forEach(propertyName => {
+				const value = style.getPropertyValue(ZOOM_BACKUP_PROPERTY_PREFIX + propertyName).trim();
+				const priority = style.getPropertyPriority(ZOOM_BACKUP_PROPERTY_PREFIX + propertyName);
+				style.setProperty(propertyName, value, priority);
+			});
+			ZOOM_BACKUP_PROPERTY_NAMES.forEach(propertyName => style.removeProperty(ZOOM_BACKUP_PROPERTY_PREFIX + propertyName));
+			style.removeProperty(ZOOM_BACKUP_MARKER_PROPERTY_NAME);
+		}
 	}
 
 	function onDispatchScrollStart() {
@@ -286,10 +299,11 @@
 		globalThis.__defineGetter__("innerWidth", () => maxScrollX);
 		if (!keepZoomLevel) {
 			if (!globalThis._singleFile_getBoundingClientRect) {
-				globalThis._singleFile_getBoundingClientRect = Element.prototype.getBoundingClientRect;
+				const nativeGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+				globalThis._singleFile_getBoundingClientRect = nativeGetBoundingClientRect;
 				Element.prototype.getBoundingClientRect = function () {
-					const boundingRect = globalThis._singleFile_getBoundingClientRect.call(this);
-					if (this == scrollingElement) {
+					const boundingRect = nativeGetBoundingClientRect.call(this);
+					if (this == scrollingElement && globalThis._singleFile_getBoundingClientRect) {
 						boundingRect.__defineGetter__("height", () => maxScrollY);
 						boundingRect.__defineGetter__("bottom", () => maxScrollY + boundingRect.top);
 						boundingRect.__defineGetter__("width", () => maxScrollX);
@@ -356,9 +370,11 @@
 			document.documentElement.style.setProperty("min-height", (100 / zoomFactor) + "vh", "important");
 			dispatchResizeEvent();
 			if (keepZoomLevel || keepEmulatedScreenSize) {
-				document.documentElement.style.setProperty("-sf-transform", transform, transformPriority);
-				document.documentElement.style.setProperty("-sf-transform-origin", transformOrigin, transformOriginPriority);
-				document.documentElement.style.setProperty("-sf-min-height", minHeight, minHeightPriority);
+				saveZoomBackups({
+					"transform": { value: transform, priority: transformPriority },
+					"transform-origin": { value: transformOrigin, priority: transformOriginPriority },
+					"min-height": { value: minHeight, priority: minHeightPriority }
+				});
 			}
 			if (!keepZoomLevel) {
 				document.documentElement.style.setProperty("transform", transform, transformPriority);

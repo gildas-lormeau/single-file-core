@@ -528,6 +528,9 @@ const SCRIPT_OPTIONS = "data-single-file-options";
 const SINGLE_FILE_ATTRIBUTE_PREFIX = "data-single-file-";
 const RELATIONAL_PSEUDO_CLASS_NAME = "has";
 const HIDDEN_ELEMENT_CLASS_NAME = "sf-hidden";
+const ZOOM_BACKUP_PROPERTY_NAMES = ["transform", "transform-origin", "min-height"];
+const ZOOM_BACKUP_PROPERTY_PREFIX = "--sf-";
+const ZOOM_BACKUP_MARKER_PROPERTY_NAME = "--sf-zoom";
 const HIDDEN_UNTIL_FOUND_VALUE = "until-found";
 const HIDDEN_CONTENT_REMOVED_TAG_NAMES = ["script", "style", "link", "template", "noscript"];
 const HIDDEN_CONTENT_REMOVED_ATTRIBUTE_NAMES = ["src", "srcset", "srcdoc", "sizes", "poster", "data", "background", "style", "value"];
@@ -2354,18 +2357,16 @@ class Processor {
 	}
 
 	resetZoomLevel() {
-		const transform = this.doc.documentElement.style.getPropertyValue("-sf-transform");
-		const transformPriority = this.doc.documentElement.style.getPropertyPriority("-sf-transform");
-		const transformOrigin = this.doc.documentElement.style.getPropertyValue("-sf-transform-origin");
-		const transformOriginPriority = this.doc.documentElement.style.getPropertyPriority("-sf-transform-origin");
-		const minHeight = this.doc.documentElement.style.getPropertyValue("-sf-min-height");
-		const minHeightPriority = this.doc.documentElement.style.getPropertyPriority("-sf-min-height");
-		this.doc.documentElement.style.setProperty("transform", transform, transformPriority);
-		this.doc.documentElement.style.setProperty("transform-origin", transformOrigin, transformOriginPriority);
-		this.doc.documentElement.style.setProperty("min-height", minHeight, minHeightPriority);
-		this.doc.documentElement.style.removeProperty("-sf-transform");
-		this.doc.documentElement.style.removeProperty("-sf-transform-origin");
-		this.doc.documentElement.style.removeProperty("-sf-min-height");
+		const style = this.doc.documentElement.style;
+		if (style.getPropertyValue(ZOOM_BACKUP_MARKER_PROPERTY_NAME)) {
+			ZOOM_BACKUP_PROPERTY_NAMES.forEach(propertyName => {
+				const value = style.getPropertyValue(ZOOM_BACKUP_PROPERTY_PREFIX + propertyName).trim();
+				const priority = style.getPropertyPriority(ZOOM_BACKUP_PROPERTY_PREFIX + propertyName);
+				style.setProperty(propertyName, value, priority);
+				style.removeProperty(ZOOM_BACKUP_PROPERTY_PREFIX + propertyName);
+			});
+			style.removeProperty(ZOOM_BACKUP_MARKER_PROPERTY_NAME);
+		}
 	}
 
 	async readMAFFMetaData() {
