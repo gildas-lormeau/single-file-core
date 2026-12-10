@@ -90,8 +90,9 @@ Three consequences shape everything below:
      add prepended and appended bytes, which cost two measured readers: `ditto`, which
      requires a local header at offset 0, and `java.util.zip`, which rejects undeclared
      trailing bytes. A writer can fix the second case by declaring those bytes as the
-     archive comment (§4.2). A third reader, 7-Zip, is lost only when more than 8 MiB
-     precede the archive, which takes a large PNG face (§8.1).
+     archive comment (§4.2). A third reader, 7-Zip, is lost by default when more than
+     8 MiB precede the archive, which takes a large PNG face, or a large PDF face
+     without the HTML face (§8.1).
   2. **The HTML face** rests mostly on *normative* behavior: HTML's tokenizer states
      and error recovery are specified, and the blank-page backstop of §4.1 is ordinary
      CSS. It is exposed on two other counts: it depends on the ZIP face beneath it, and
@@ -1654,7 +1655,9 @@ handles every variant of §2 without knowing which one it has.
   implementation-defined, and two properties of the reference layout matter to a
   reader. Every entry MAY sit under a single root directory, which the reference
   writer names `<milliseconds since the epoch>_<tab id>/` when asked to create one
-  (`createRootDirectory`); the page is then `<root>/index.html`. And a page's nested
+  (`createRootDirectory`), or with a decimal number computed from the address of the
+  page when the dates are left out of the file (`removeSavedDate`); the page is then
+  `<root>/index.html`. And a page's nested
   frames are stored as complete pages of their own under `frames/<n>/`, recursively,
   each with its own `index.html` and `manifest.json`, so an archive normally holds
   several of both and only the outermost pair is the page. The recognition test above
@@ -1795,7 +1798,7 @@ and is class C.
 |---|---|---|---|---|
 | Info-ZIP `unzip`, `zipinfo` | ✔ | ✔ | ✔ | Lists and extracts every variant. AES entries are skipped — `need PK compat. v5.1 (can do v4.5)` — a limitation of the tool, not of the file; `page.pdf` still extracts because it is never encrypted |
 | Python `zipfile` | ✔ | ✔ | ✔ | Lists and extracts every variant |
-| 7-Zip (`7zz`) | ✔ | ✔ | ✔ | Lists and extracts every variant, AES included, while the first local file header starts at offset 8388608 or lower. Past that offset it answers `Cannot open the file as archive`. Only a PNG face with more than about 8 MiB of pixel data gets there, and the ✔ holds for files below it |
+| 7-Zip (`7zz`) | ✔ | ✔ | ✔ | Lists and extracts every variant, AES included, while the first local file header starts at offset 8388608 or lower. Past that offset it answers `Cannot open the file as archive`. A PNG face with more than about 8 MiB of pixel data gets there, and so does a PDF face without the HTML face whose document is that large; the ✔ holds for files below it, and for the others when 7-Zip is given a larger scan (`-tzip:s16m`) |
 | libarchive `bsdtar`, seekable input | ✔ | ✔ | ✔ | Lists and extracts every variant. Its EOCD scan is the narrowest measured, so a class-C file whose appended run pushes the record past 16383 bytes from the end is rejected with `Unrecognized archive format`; §5.2's default budget is sized to this window, and the ✔ holds for files that respect it |
 | libarchive `bsdtar`, piped input | ✔ | ✘ | ✘ | `Unrecognized archive format` — the forward-only case of §1.2, measured |
 | Java `java.util.zip` (`jar tf`) | ✔ | ✔ | ✘ | `zip END header not found` whenever bytes follow the EOCD undeclared. Declaring them as the archive comment makes the same file open, measured on every class-C variant (§4.2) |
@@ -1815,13 +1818,19 @@ in the first 8 MiB and does not fall back to the EOCD record. This was measured 
 moving a working archive behind a longer and longer prefix. 7-Zip opens the file while
 the first local file header starts at offset 8388608 or lower. From 8388609 on it fails
 with `Cannot open the file as archive`. The size of the archive, the content of the
-prefix, the file name and the `-tzip` switch do not change the result. In this format
-only the PNG face can put that much before the first local header, because the
-`pixel-data chunks` precede the ZIP region (§3.1). With 9 MiB of pixel data the `png`,
-`zip-png` and `zip-png-pdf` variants are refused, while Info-ZIP `unzip` reads the same
-files. The `png-pdf` variant still opens, because its `page.pdf` local header sits in
-the HTML head, at offset 91 in the file measured. The reference writer does not work
-around the limit.
+prefix, the file name and the `-tzip` switch alone do not change the result. The limit
+is the default length of that scan, not a property of the reader: with a longer one
+(`-tzip:s16m`) 7-Zip lists the same file. In this format two faces can put that much
+before the first local header. The PNG face can, because the `pixel-data chunks`
+precede the ZIP region (§3.1). With 9 MiB of pixel data the `png`, `zip-png` and
+`zip-png-pdf` variants are refused, while Info-ZIP `unzip` reads the same files. The
+PDF face without the HTML face (`zip-pdf`) can too, because the whole document precedes
+the ZIP region: with a document of 9 MiB the first local header starts at offset
+9437381 and the file is refused, while Info-ZIP `unzip` and Python `zipfile` read it.
+With the HTML face a PDF of that size does not matter, because the `page.pdf` local
+header sits in the HTML head: at offset 91 in the `png-pdf` file measured, at offset 61
+in a self-extracting file with a PDF face and no PNG face. The reference writer does
+not work around the limit.
 
 The cost of the declared form was measured on the same tools: it is a display cost, not
 a compatibility one. An archive whose trailing bytes are declared as the comment has
