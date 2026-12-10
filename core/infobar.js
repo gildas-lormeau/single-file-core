@@ -28,6 +28,7 @@ import {
 } from "./constants.js";
 
 const INFOBAR_TAGNAME = "single-file-infobar";
+const LEGACY_INFOBAR_TAGNAME = "singlefile-infobar";
 const INFOBAR_STYLES = `
 .infobar,
 .infobar .infobar-icon,
@@ -220,7 +221,7 @@ const INFOBAR_ANIMATIONS_STYLES = `
 }
 `;
 
-export { displayIcon, appendInfobar, refreshInfobarInfo, extractInfobarData, updateInfobarContent, INFOBAR_TAGNAME };
+export { displayIcon, appendInfobar, refreshInfobarInfo, extractInfobarData, updateInfobarContent, INFOBAR_TAGNAME, LEGACY_INFOBAR_TAGNAME };
 
 function appendInfobar(doc, options, useShadowRoot) {
 	if (!doc.querySelector(INFOBAR_TAGNAME)) {
@@ -324,7 +325,7 @@ function extractInfobarData(doc, signature = SINGLE_FILE_SIGNATURE) {
 	if (singleFileComment && singleFileComment.nodeType == Node.COMMENT_NODE && singleFileComment.textContent.includes(signature)) {
 		const info = singleFileComment.textContent.split("\n");
 		const [, , urlData, ...optionalData] = info;
-		const urlMatch = urlData.match(/^ url: (.*?) *$/);
+		const urlMatch = urlData && urlData.match(/^ url: (.*?) *$/);
 		const saveUrl = urlMatch && urlMatch[1];
 		if (saveUrl) {
 			let infobarContent, saveDate;

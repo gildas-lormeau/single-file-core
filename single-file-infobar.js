@@ -23,7 +23,7 @@
 
 /* global document */
 
-import { appendInfobar, refreshInfobarInfo, extractInfobarData, INFOBAR_TAGNAME } from "./core/infobar.js";
+import { appendInfobar, refreshInfobarInfo, extractInfobarData, INFOBAR_TAGNAME, LEGACY_INFOBAR_TAGNAME } from "./core/infobar.js";
 
 (() => {
 
@@ -56,16 +56,20 @@ import { appendInfobar, refreshInfobarInfo, extractInfobarData, INFOBAR_TAGNAME 
 	async function displayIcon() {
 		let options = { displayInfobar: true, animateInfobar: true };
 		const infoData = extractInfobarData(document);
-		if (infoData && infoData.saveUrl) {
+		const saveUrl = infoData && infoData.saveUrl;
+		if (saveUrl || document.querySelector(INFOBAR_TAGNAME + "," + LEGACY_INFOBAR_TAGNAME)) {
 			if (browser && browser.runtime && browser.runtime.sendMessage) {
 				try {
-					options = await browser.runtime.sendMessage({ method: "tabs.getOptions", url: infoData.saveUrl });
+					options = await browser.runtime.sendMessage({ method: "tabs.getOptions", url: saveUrl || undefined });
 					// eslint-disable-next-line no-unused-vars
 				} catch (error) {
 					// ignored
 				}
 			}
-			if (options.displayInfobar) {
+			if (!options.displayInfobar) {
+				document.querySelectorAll(INFOBAR_TAGNAME + "," + LEGACY_INFOBAR_TAGNAME).forEach(infobarElement => infobarElement.remove());
+			} else if (saveUrl) {
+				document.querySelectorAll(LEGACY_INFOBAR_TAGNAME).forEach(infobarElement => infobarElement.remove());
 				infoData.openInfobar = options.openInfobar;
 				infoData.animateInfobar = options.animateInfobar;
 				infoData.infobarPositionAbsolute = options.infobarPositionAbsolute;
@@ -75,11 +79,6 @@ import { appendInfobar, refreshInfobarInfo, extractInfobarData, INFOBAR_TAGNAME 
 				infoData.infobarPositionLeft = options.infobarPositionLeft;
 				appendInfobar(document, infoData, true);
 				refreshInfobarInfo(document, infoData);
-			} else {
-				const infobarElement = document.querySelector(INFOBAR_TAGNAME);
-				if (infobarElement) {
-					infobarElement.remove();
-				}
 			}
 		}
 	}

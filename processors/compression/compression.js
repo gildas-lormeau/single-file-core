@@ -165,7 +165,9 @@ async function process(pageData, options, lastModDate = new Date()) {
 	}
 	return createArchive(pageData, options, script, zipWriter => {
 		pageData.url = options.url;
-		if (!options.removeSavedDate) {
+		if (options.removeSavedDate) {
+			delete pageData.archiveTime;
+		} else {
 			pageData.archiveTime = (new Date()).toISOString();
 		}
 		return addPageResources(zipWriter, pageData, { password: options.password, disableCompression: options.disableCompression }, options.createRootDirectory ? String(Date.now()) + "_" + (options.tabId || 0) + "/" : "", options.url);

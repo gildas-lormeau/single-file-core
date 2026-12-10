@@ -52,6 +52,17 @@ for (const { label, options } of FORMATS) {
 	check(label + ": the manifest has an archiveTime without the option", "archiveTime" in JSON.parse(await readText(await readEntries(datedFirst), "manifest.json")), true);
 }
 
+// the date of the archive is written on the page data given to process(): the data of a page saved
+// with its date and saved again without it kept the first date, which the manifest then wrote
+{
+	const pageData = makePageData(SEED, SIZE);
+	await runProcess(pageData, makeOptions({ url: PAGE_URL }), FIRST_DATE);
+	check("the page data of a dated save carries the date", "archiveTime" in pageData, true);
+	const { bytes } = await runProcess(pageData, makeOptions({ url: PAGE_URL, removeSavedDate: true }), SECOND_DATE);
+	check("the same page data saved again without its date has lost it", "archiveTime" in pageData, false);
+	check("the manifest of that second save has no archiveTime", "archiveTime" in JSON.parse(await readText(await readEntries(bytes), "manifest.json")), false);
+}
+
 // The multi-page writer adds entries of its own (the list of pages, the table of contents) and
 // dates them with the current time: frozen here at one date, and read from the real clock for the
 // second archive. The pages inside are the same bytes in both.

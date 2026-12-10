@@ -97,6 +97,20 @@ let failed = false;
 	check("its text is unchanged", doc.documentElement.firstChild.textContent, " a comment ");
 }
 
+// a first comment that mentions SingleFile and is not the comment of a saved page is no data: with
+// fewer than three lines it made the reader throw
+{
+	const doc = new globalThis.DOMParser().parseFromString("<!DOCTYPE html><html><!-- made with SingleFile --><head></head><body></body></html>", "text/html");
+	let data;
+	try {
+		data = extractInfobarData(doc);
+	} catch (error) {
+		data = "threw " + error.message;
+	}
+	check("a short comment mentioning SingleFile is no data", data, undefined);
+	check("it cannot be updated either", updateInfobarContent(doc, "message"), false);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
