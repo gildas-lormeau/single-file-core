@@ -521,7 +521,10 @@ const UNASSIGNED_SLOT_NAME = SLOT_NAME_PREFIX + "unassigned";
 const SLOT_NAME_SEPARATOR = "-";
 const SCRIPT_OPTIONS = "data-single-file-options";
 const STYLESHEET_ELEMENTS_SELECTOR = "style, link[rel*=stylesheet]:not([disabled])";
+const DISABLED_TITLED_STYLESHEET_SELECTOR = "link[rel*=stylesheet][title][disabled]";
 const STYLESHEET_STATE_ATTRIBUTE_NAMES = ["media", "title"];
+const DEFAULT_STYLE_PRAGMA = "default-style";
+const REGEXP_ALTERNATE_REL = /(^|\s)alternate(\s|$)/i;
 const PAGE_OPTIONS_SELECTOR = "script[type=\"application/json\"][" + SCRIPT_OPTIONS + "]";
 const JSON_ESCAPED_CHARACTER = /</g;
 const JSON_CHARACTER_ESCAPE = "\\u003c";
@@ -1342,7 +1345,7 @@ class Processor {
 				removeElement(element);
 			}
 		});
-		this.processorHelper.removeUnusedStylesheets(this.doc);
+		this.removeUnappliedStylesheets();
 		this.doc.querySelectorAll("link[rel*=stylesheet]:not([href]),link[rel*=stylesheet][href=\"\"]").forEach(element => element.remove());
 		if (this.options.removeHiddenElements) {
 			this.doc.querySelectorAll("input[type=hidden]").forEach(element => removeElement(element));
@@ -1428,6 +1431,34 @@ class Processor {
 			this.doc.head.appendChild(metaElement);
 		}
 		referrerElements.forEach(element => element.remove());
+	}
+
+	removeUnappliedStylesheets() {
+		const stylesheetElements = Array.from(this.doc.querySelectorAll(STYLESHEET_ELEMENTS_SELECTOR));
+		const testAlternate = element => element.localName == "link" && REGEXP_ALTERNATE_REL.test(element.getAttribute("rel"));
+		const titledElements = stylesheetElements.filter(element => element.getAttribute("title"));
+		stylesheetElements.filter(element => testAlternate(element) && !element.getAttribute("title")).forEach(element => removeElement(element));
+		if (!titledElements.some(element => element.hasAttribute(util.DISABLED_STYLESHEET_ATTRIBUTE_NAME)) && !this.doc.querySelector(DISABLED_TITLED_STYLESHEET_SELECTOR)) {
+			let preferredTitle;
+			this.doc.querySelectorAll("meta[http-equiv][content]").forEach(metaElement => {
+				if (metaElement.getAttribute("http-equiv").toLowerCase() == DEFAULT_STYLE_PRAGMA && metaElement.getAttribute("content")) {
+					preferredTitle = metaElement.getAttribute("content");
+				}
+			});
+			if (preferredTitle === undefined) {
+				const preferredElement = titledElements.find(element => !testAlternate(element));
+				if (preferredElement) {
+					preferredTitle = preferredElement.getAttribute("title");
+				}
+			}
+			titledElements.filter(element => element.getAttribute("title") != preferredTitle).forEach(element => removeElement(element));
+		}
+		titledElements.forEach(element => {
+			element.removeAttribute("title");
+			if (testAlternate(element)) {
+				element.setAttribute("rel", element.getAttribute("rel").replace(REGEXP_ALTERNATE_REL, " ").trim());
+			}
+		});
 	}
 
 	setInputValues() {

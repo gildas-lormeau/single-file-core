@@ -652,9 +652,6 @@ function getProcessorHelperClass(utilInstance) {
 			metaElement.content = "default-src 'none'; connect-src 'self' data: blob:; font-src 'self' data: blob:; img-src 'self' data: blob:" + getLinkedImagesCSPSources(options) + "; style-src 'self' 'unsafe-inline' data: blob:; frame-src 'self' data: blob:; media-src 'self' data: blob:; script-src 'self' 'unsafe-inline' data: blob:; object-src 'self' data: blob:; form-action 'none'; base-uri 'none';";
 		}
 
-		removeUnusedStylesheets() {
-		}
-
 		async processFontFaceRule(ruleData, fontInfo, fontResources, fontTests, stats) {
 			await Promise.all(fontInfo.map(async source => {
 				if (fontTests.has(source.src)) {

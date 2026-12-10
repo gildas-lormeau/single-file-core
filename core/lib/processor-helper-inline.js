@@ -660,10 +660,6 @@ function getProcessorHelperClass(utilInstance) {
 			metaElement.content = "default-src 'none'; font-src 'self' data:; img-src 'self' data:" + getLinkedImagesCSPSources(options) + "; style-src 'unsafe-inline'; media-src 'self' data:; script-src 'unsafe-inline' data:; object-src 'self' data:; frame-src 'self' data:; form-action 'none'; base-uri 'none';";
 		}
 
-		removeUnusedStylesheets(doc) {
-			doc.querySelectorAll("link[rel*=stylesheet][rel*=alternate][title]").forEach(element => element.remove());
-		}
-
 		async removeUnusedGlyphs(stylesheets, fonts, options) {
 			await Promise.all(this.getFontFacesGlyphRanges(stylesheets, options).map(async ({ urlNodes, ranges }) => {
 				if (ranges) {
