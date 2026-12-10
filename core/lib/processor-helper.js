@@ -495,7 +495,7 @@ function getProcessorHelperClass(utilInstance) {
 								}
 								if (testValidURL(resourceURL) || generatedDataURI) {
 									const declaredContentType = ["OBJECT", "EMBED"].includes(resourceElement.tagName.toUpperCase()) ? resourceElement.getAttribute("type") : "";
-									let { content, indexResource, extension, contentType, charset } = await batchRequest.addURL(resourceURL,
+									let { content, indexResource, extension, contentType } = await batchRequest.addURL(resourceURL,
 										{ asBinary: true, expectedType, contentType: declaredContentType, referrerPolicy: getReferrerPolicy(resourceElement) });
 									if (originURL && this.testEmptyResource(content)) {
 										try {
@@ -527,7 +527,7 @@ function getProcessorHelperClass(utilInstance) {
 										}
 									}
 									if (options.imageReductionFactor > 1 && expectedType == "image" && attributeName != "background" && !this.testEmptyResource(content)) {
-										const dataURI = await resizeImage(doc, await toDataURI(new Blob([content], { type: contentType }), charset), options, resourceElement);
+										const dataURI = await resizeImage(doc, await toDataURI(new Blob([content], { type: contentType })), options, resourceElement);
 										content = (await util.getContent(dataURI, { asBinary: true })).data;
 									}
 									if (removeElementIfMissing && this.testEmptyResource(content)) {

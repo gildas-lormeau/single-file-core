@@ -188,7 +188,7 @@ function getInstance(utilOptions) {
 			return modules.cssRulesMinifier.processCustomProperties(doc, stylesheets, styles);
 		},
 		removeUnusedFonts(doc, stylesheets, styles, options) {
-			return modules.fontsMinifier.process(doc, stylesheets, styles, options);
+			modules.fontsMinifier.process(doc, stylesheets, styles, options);
 		},
 		minifyMedias(stylesheets, options) {
 			return modules.mediasAltMinifier.process(stylesheets, options);

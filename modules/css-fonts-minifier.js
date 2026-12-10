@@ -85,7 +85,6 @@ export {
 };
 
 function process(doc, stylesheets, styles, options) {
-	const stats = { rules: { processed: 0, discarded: 0 }, fonts: { processed: 0, discarded: 0 } };
 	const fontsInfo = { declared: [], used: [] };
 	const customProperties = new Map();
 	const workStyleElement = doc.createElement("style");
@@ -104,10 +103,8 @@ function process(doc, stylesheets, styles, options) {
 		if (stylesheetInfo.stylesheet) {
 			const cssRules = stylesheetInfo.stylesheet.children;
 			if (cssRules) {
-				stats.processed += cssRules.size;
-				stats.discarded += cssRules.size;
 				getFontsInfo(cssRules, fontsInfo, options);
-				docContent = getRulesTextContent(doc, cssRules, workStyleElement, docContent);
+				docContent = getRulesTextContent(cssRules, workStyleElement, docContent);
 			}
 		}
 	});
@@ -171,11 +168,9 @@ function process(doc, stylesheets, styles, options) {
 			const cssRules = stylesheetInfo.stylesheet.children;
 			if (cssRules) {
 				filterUnusedFonts(cssRules, fontsInfo.declared, unusedFonts, selectedFonts, docChars, usedFontsCharacters);
-				stats.rules.discarded -= cssRules.size;
 			}
 		}
 	});
-	return stats;
 }
 
 // a face is kept when the page declares it and the browser reports having drawn with it: the
@@ -799,12 +794,12 @@ function parseFamilyNames(fontFamilyNameTokenData, fontFamilyNames) {
 	}
 }
 
-function getRulesTextContent(doc, cssRules, workStylesheet, content) {
+function getRulesTextContent(cssRules, workStylesheet, content) {
 	cssRules.forEach(ruleData => {
 		const children = getNestedChildren(ruleData);
 		if (children) {
 			content = getDeclarationsTextContent(children, workStylesheet, content);
-			content = getRulesTextContent(doc, children, workStylesheet, content);
+			content = getRulesTextContent(children, workStylesheet, content);
 		}
 	});
 	return content;

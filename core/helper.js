@@ -422,7 +422,7 @@ function preProcessDoc(doc, win, options) {
 		} catch (error) {
 			// ignored
 		}
-		elementsInfo = getElementsInfo(win, doc, doc.documentElement, options, undefined, undefined, undefined, getSelectedContent(doc, options));
+		elementsInfo = getElementsInfo(win, doc, doc.documentElement, options, undefined, undefined, getSelectedContent(doc, options));
 		if ((options.removeUnusedFonts || options.removeUnusedGlyphs) && doc.defaultView) {
 			getRootElementUsedFonts(win, doc.documentElement, elementsInfo);
 		}
@@ -697,7 +697,7 @@ function removeNestingMarkers(doc) {
 	}
 }
 
-function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map(), usedFontsCharacters: new Map(), canvases: [], images: [], posters: [], videos: [], shadowRoots: [], markedElements: [] }, adoptedStyleSheetsCache = new Map(), ascendantHidden, selectedContent) {
+function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map(), usedFontsCharacters: new Map(), canvases: [], images: [], posters: [], videos: [], shadowRoots: [], markedElements: [] }, ascendantHidden, selectedContent) {
 	if (element.childNodes) {
 		const elements = Array.from(element.childNodes).filter(node => (node instanceof win.HTMLElement) || (node instanceof win.SVGElement) || (node instanceof globalThis.HTMLElement) || (node instanceof globalThis.SVGElement));
 		elements.forEach(element => {
@@ -787,7 +787,7 @@ function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map
 				} catch (error) {
 					// ignored
 				}
-				getElementsInfo(win, doc, shadowRoot, options, data, adoptedStyleSheetsCache, elementHidden);
+				getElementsInfo(win, doc, shadowRoot, options, data, elementHidden);
 				setNestingMarkersData(shadowRoot);
 				if (shadowRoot.slotAssignment == "manual") {
 					shadowRootInfo.slotAssignment = shadowRoot.slotAssignment;
@@ -814,7 +814,7 @@ function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map
 					// ignored
 				}
 			}
-			getElementsInfo(win, doc, element, options, data, adoptedStyleSheetsCache, elementHidden, selectedContent);
+			getElementsInfo(win, doc, element, options, data, elementHidden, selectedContent);
 			if (!options.autoSaveExternalSave && options.removeHiddenElements && ascendantHidden) {
 				if (elementKept || element.getAttribute(KEPT_CONTENT_ATTRIBUTE_NAME) == "") {
 					if (element.parentElement) {
@@ -1703,7 +1703,7 @@ async function getDataURI(blob) {
 
 async function digest(algo, text) {
 	try {
-		const data = typeof text == "string" ? new TextEncoder("utf-8").encode(text) : text instanceof Uint8Array ? text : new Uint8Array(text);
+		const data = typeof text == "string" ? new TextEncoder().encode(text) : text instanceof Uint8Array ? text : new Uint8Array(text);
 		const hash = globalThis.crypto && crypto.subtle ? await crypto.subtle.digest(algo, data) : sha.digest(algo, data);
 		return hex(hash);
 		// eslint-disable-next-line no-unused-vars

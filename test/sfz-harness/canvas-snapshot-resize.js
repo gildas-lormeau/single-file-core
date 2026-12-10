@@ -34,9 +34,8 @@ globalThis.OffscreenCanvas = class OffscreenCanvas {
 	}
 };
 
-const cssTree = await import("../../vendor/css-tree.js");
 const { getProcessorHelperClass } = await import("../../core/lib/processor-helper.js");
-const ProcessorHelper = getProcessorHelperClass({}, cssTree);
+const ProcessorHelper = getProcessorHelperClass({});
 const helper = new ProcessorHelper();
 
 const PNG_DATA_URI = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB";

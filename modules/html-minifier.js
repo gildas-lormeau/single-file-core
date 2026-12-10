@@ -86,7 +86,7 @@ export {
 
 function process(doc, options) {
 	removeEmptyInlineElements(doc);
-	const nodesWalker = doc.createTreeWalker(doc.documentElement, NodeFilter_SHOW_ALL, null, false);
+	const nodesWalker = doc.createTreeWalker(doc.documentElement, NodeFilter_SHOW_ALL);
 	let node = nodesWalker.nextNode();
 	while (node) {
 		const deletedNode = modules.find(module => module(node, options));

@@ -1049,7 +1049,6 @@ function updateMatchingSelectors(matchedElements, selector, docContext) {
 		if (!matchingSelectors) {
 			matchingSelectors = [];
 			docContext.matchingSelectors.set(element, matchingSelectors);
-			element.matchingSelectors = matchingSelectors;
 		}
 		matchingSelectors.push(selector);
 	});

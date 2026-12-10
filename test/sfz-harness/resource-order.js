@@ -16,7 +16,6 @@
 // assigned from resources.frames.size at completion, so a frame's position in the Map already matches
 // its own name and sorting by that key would move it away from it. Hence the type test rather than an
 // unconditional sort.
-import * as cssTree from "../../vendor/css-tree.js";
 
 // helper.js reaches the frame hooks, which install themselves against window and document as they are
 // evaluated: the stubs go in before the dynamic import
@@ -29,7 +28,7 @@ const { getProcessorHelperClass } = await import("../../core/lib/processor-helpe
 const util = {
 	getDoctypeString: () => "<!DOCTYPE html>"
 };
-const ProcessorHelper = getProcessorHelperClass(util, cssTree);
+const ProcessorHelper = getProcessorHelperClass(util);
 const helper = new ProcessorHelper();
 
 const DOC = { head: { querySelector: () => null } };
