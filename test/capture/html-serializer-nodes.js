@@ -70,6 +70,34 @@ let failed = false;
 	check("control: another element keeps its single newline", content.includes("<div class=\"text\">\ntext</div>"), true);
 }
 
+// The text of <script> and <style> was written as it is whatever their namespace, but only the HTML
+// elements hold raw text: an HTML parser reads the <script> and <style> of SVG and MathML as foreign
+// content, where `<` opens a tag and `&` starts a character reference. A CDATA section, or the DOM,
+// can give them a `<`: the text of a loop in a script kept in an inline SVG stopped at `i`, and
+// `<n;i++){}<` became an element holding the rest of the drawing (measured in Chrome 159,
+// 2026-12-11, where outerHTML writes `i&lt;n`). The text of these elements is escaped like any other.
+// happy-dom does not parse a <style> inside <svg>, so the elements are created.
+{
+	const doc = new globalThis.DOMParser().parseFromString("<!DOCTYPE html><html><head></head><body><svg></svg><math></math><p>after</p></body></html>", "text/html");
+	const svgElement = doc.querySelector("svg");
+	[["script", "for(var i=0;i<n;i++){}"], ["style", ".a::before{content:\"<b> & c\"}"]].forEach(([tagName, text]) => {
+		const element = doc.createElementNS("http://www.w3.org/2000/svg", tagName);
+		element.textContent = text;
+		svgElement.appendChild(element);
+	});
+	const mathStyleElement = doc.createElementNS("http://www.w3.org/1998/Math/MathML", "style");
+	mathStyleElement.textContent = "a<b";
+	doc.querySelector("math").appendChild(mathStyleElement);
+	const htmlScriptElement = doc.createElement("script");
+	htmlScriptElement.textContent = "if (a<b && c) {}";
+	doc.body.appendChild(htmlScriptElement);
+	const content = serializer.process(doc, false);
+	check("the text of an SVG <script> is escaped", content.includes("<svg><script>for(var i=0;i&lt;n;i++){}</script>"), true);
+	check("the text of an SVG <style> too", content.includes("<style>.a::before{content:\"&lt;b&gt; &amp; c\"}</style></svg>"), true);
+	check("the text of a MathML <style> too", content.includes("<math><style>a&lt;b</style></math>"), true);
+	check("control: the text of an HTML <script> is written as it is", content.includes("<script>if (a<b && c) {}</script>"), true);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);

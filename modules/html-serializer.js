@@ -23,6 +23,7 @@
 
 const VOID_TAG_NAMES = ["AREA", "BASE", "BASEFONT", "BGSOUND", "BR", "COL", "COMMAND", "EMBED", "FRAME", "HR", "IMG", "INPUT", "KEYGEN", "LINK", "META", "PARAM", "SOURCE", "TRACK", "WBR"];
 const HTML_PARSER_NAMESPACE_URIS = ["http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
+const FOREIGN_NAMESPACE_URIS = ["http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
 
 const Node_ELEMENT_NODE = 1;
 const Node_TEXT_NODE = 3;
@@ -101,7 +102,7 @@ function serializeTextNode(textNode) {
 	if (parentNode && parentNode.nodeType == Node_ELEMENT_NODE) {
 		parentTagName = getTagName(parentNode);
 	}
-	if (!parentTagName || TEXT_NODE_TAGS.includes(parentTagName)) {
+	if (!parentTagName || (TEXT_NODE_TAGS.includes(parentTagName) && !FOREIGN_NAMESPACE_URIS.includes(parentNode.namespaceURI))) {
 		if (parentTagName == "SCRIPT" && (!parentNode.type || parentNode.type == "text/javascript")) {
 			return textNode.textContent.replace(/<\/(script)/gi, "<\\/$1");
 		}
