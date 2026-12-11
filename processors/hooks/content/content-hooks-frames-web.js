@@ -261,7 +261,7 @@
 		let detail;
 		try {
 			const response = await fetch(url, options);
-			detail = { url, response: await response.arrayBuffer(), headers: [...response.headers], status: response.status };
+			detail = { url, response: await response.arrayBuffer(), headers: [...response.headers], status: response.status, responseURL: response.url };
 		} catch (error) {
 			detail = { url, error: error && (error.message || error.toString()) };
 		}
