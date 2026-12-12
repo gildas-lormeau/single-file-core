@@ -84,6 +84,7 @@ const MANIFEST_OUTCOME_OVERSIZED = "oversized";
 const MANIFEST_FETCHED_BY_PAGE = "page";
 const MANIFEST_FETCHED_BY_FRAME = "frame";
 const MANIFEST_HEADER_NAMES = ["date", "last-modified", "etag", "content-length", "content-encoding", "cache-control", "age", "expires", "server"];
+const REFUSED_STATUSES = [401, 403, 404];
 const MIN_SERVER_ERROR_STATUS = 500;
 
 const URL = globalThis.URL;
@@ -319,18 +320,30 @@ function getInstance(utilOptions) {
 		try {
 			const accept =(options.acceptHeaders && options.acceptHeaders[options.expectedType]) || "*/*";
 			const fetchOptions = { referrer: options.resourceReferrer, referrerPolicy: options.referrerPolicy || undefined, stylesheetURL: options.stylesheetURL || undefined, stylesheetReferrerPolicy: options.stylesheetReferrerPolicy || undefined, headers: { accept } };
+			let frameResponse;
 			if (options.frameId) {
 				try {
-					response = await fetchWithRetry(fetchFrameResource, { frameId: options.frameId, ...fetchOptions });
-					setManifestResponse(entry, response, MANIFEST_FETCHED_BY_FRAME);
+					frameResponse = await fetchWithRetry(fetchFrameResource, { frameId: options.frameId, ...fetchOptions });
 					// eslint-disable-next-line no-unused-vars
 				} catch (error) {
+					// ignored
+				}
+			}
+			if (frameResponse && !REFUSED_STATUSES.includes(frameResponse.status)) {
+				response = frameResponse;
+				setManifestResponse(entry, response, MANIFEST_FETCHED_BY_FRAME);
+			} else {
+				try {
 					response = await fetchWithRetry(fetchResource, fetchOptions);
 					setManifestResponse(entry, response, MANIFEST_FETCHED_BY_PAGE);
+				} catch (error) {
+					if (frameResponse) {
+						response = frameResponse;
+						setManifestResponse(entry, response, MANIFEST_FETCHED_BY_FRAME);
+					} else {
+						throw error;
+					}
 				}
-			} else {
-				response = await fetchWithRetry(fetchResource, fetchOptions);
-				setManifestResponse(entry, response, MANIFEST_FETCHED_BY_PAGE);
 			}
 		} catch (error) {
 			setManifestError(entry, error);
