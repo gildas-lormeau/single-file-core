@@ -66,6 +66,8 @@ const REGEXP_WHITESPACE = /[ \t\f\r]+/g;
 const REGEXP_WHITESPACE_COLLAPSE = /[ \t\f\r]{2,}|[\t\f\r]/g;
 const REGEXP_NEWLINE = /\n{2,}/g;
 const REGEXP_ENDS_WHITESPACE = /^\s+$/;
+const REGEXP_JSON_STRING_OR_WHITESPACE = /("[^"\\]*(?:\\.[^"\\]*)*")|[ \t\r\n]+/g;
+const REGEXP_LONE_SURROGATE = /[\uD800-\uDFFF]/gu;
 const NodeFilter_SHOW_ALL = 4294967295;
 const Node_ELEMENT_NODE = 1;
 const Node_TEXT_NODE = 3;
@@ -179,7 +181,10 @@ function removeRedundantAttributes(node) {
 function compressJSONLD(node) {
 	if (node.nodeType == Node_ELEMENT_NODE && getTagName(node) == "SCRIPT" && node.type == "application/ld+json" && node.textContent.trim()) {
 		try {
-			node.textContent = JSON.stringify(JSON.parse(node.textContent));
+			const textContent = node.textContent;
+			JSON.parse(textContent);
+			node.textContent = textContent.replace(REGEXP_JSON_STRING_OR_WHITESPACE, "$1")
+				.replace(REGEXP_LONE_SURROGATE, character => "\\u" + character.charCodeAt(0).toString(16));
 			// eslint-disable-next-line no-unused-vars
 		} catch (error) {
 			// ignored
