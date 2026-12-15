@@ -230,6 +230,31 @@ for (const [description, getResponse] of Object.entries(INVALID_ANSWERS)) {
 	check("the call fails and names the servers", /no OpenTimestamps server gave a timestamp.*first\.example.*second\.example/.test(message || ""), true);
 }
 
+// a caller that already hashed the file, where the bytes are not at hand, gives the digest instead:
+// the extensions hash the page where it is built and ask the servers from the background
+{
+	const calendars = startCalendars();
+	const calendarUrls = CALENDAR_URLS.slice(0, 1);
+	const dataDigest = await sha256(DATA);
+	const { proof } = await createProof(undefined, { digest: dataDigest, calendarUrls, fetch: calendars.fetch });
+	const { digest, attestations } = await readProof(proof);
+	check("a proof made from a digest holds that digest", digest, hex(dataDigest));
+	check("a proof made from a digest leads to the commitment of the server", attestations.map(attestation => attestation.message), calendars.requests.map(request => request.message));
+	const otherProof = (await createProof(new TextEncoder().encode("other data"), { digest: dataDigest, calendarUrls, fetch: calendars.fetch })).proof;
+	check("the digest given is used, not the data", (await readProof(otherProof)).digest, hex(dataDigest));
+	for (const [description, invalidDigest] of [["a digest of another length", dataDigest.subarray(1)], ["a digest given as text", hex(dataDigest)]]) {
+		const requestCount = calendars.requests.length;
+		let message;
+		try {
+			await createProof(DATA, { digest: invalidDigest, calendarUrls, fetch: calendars.fetch });
+		} catch (error) {
+			message = error.message;
+		}
+		check(description + " is refused", message, "the digest is not a SHA-256 digest");
+		check(description + " is not sent to any server", calendars.requests.length, requestCount);
+	}
+}
+
 check("the default servers are the aggregators of the official clients", DEFAULT_CALENDAR_URLS, ["https://a.pool.opentimestamps.org", "https://b.pool.opentimestamps.org", "https://a.pool.eternitywall.com", "https://ots.btc.catallaxy.com"]);
 check("the proof file is named after the page with the .ots suffix", PROOF_FILENAME_SUFFIX, ".ots");
 

@@ -47,6 +47,7 @@ const UNARY_OPERATION_TAGS = [TAG_SHA1, TAG_RIPEMD160, TAG_SHA256, TAG_KECCAK256
 const BINARY_OPERATION_TAGS = [TAG_APPEND, TAG_PREPEND];
 const ATTESTATION_TAG_LENGTH = 8;
 const NONCE_LENGTH = 16;
+const DIGEST_LENGTH = 32;
 const MAX_OPERAND_LENGTH = 4096;
 const MAX_ATTESTATION_LENGTH = 8192;
 const MAX_RESPONSE_LENGTH = 10000;
@@ -65,8 +66,11 @@ export {
 	createProof
 };
 
-async function createProof(data, { calendarUrls = DEFAULT_CALENDAR_URLS, fetchOptions = {}, userAgent, fetch: fetchResource = fetch } = {}) {
-	const digest = await sha256(data);
+async function createProof(data, { digest: dataDigest, calendarUrls = DEFAULT_CALENDAR_URLS, fetchOptions = {}, userAgent, fetch: fetchResource = fetch } = {}) {
+	if (dataDigest && (!(dataDigest instanceof Uint8Array) || dataDigest.length != DIGEST_LENGTH)) {
+		throw new Error("the digest is not a SHA-256 digest");
+	}
+	const digest = dataDigest || await sha256(data);
 	const nonce = crypto.getRandomValues(new Uint8Array(NONCE_LENGTH));
 	const commitment = await sha256(concat([digest, nonce]));
 	const urls = Array.from(new Set(calendarUrls));
