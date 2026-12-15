@@ -40,9 +40,6 @@ const safeToRemoveAttrs = [
 ];
 
 const redundantAttributes = {
-	"FORM": {
-		"method": "get"
-	},
 	"SCRIPT": {
 		"language": "javascript",
 		"type": "text/javascript",
