@@ -8,8 +8,9 @@ import { capture, html } from "./common.js";
 
 const PAGE_URL = "https://example.com/page.html";
 const PAGE = html(
-	"<style>p:not([class]) { color: red; } [id=\"\"] { margin: 1px; } p:lang(en) { padding: 1px; }</style>" +
-	"<div lang=\"en\"><p class=\"\" id=\"\" lang=\"\" dir=\"\" style=\"\">empty</p><p class=\"  \">spaces</p><p>bare</p><p class=\"named\">named</p></div>");
+	"<style>p:not([class]) { color: red; } [id=\"\"] { margin: 1px; } p:lang(en) { padding: 1px; } form[method=\"get\"] { display: grid; }</style>" +
+	"<div lang=\"en\"><p class=\"\" id=\"\" lang=\"\" dir=\"\" style=\"\">empty</p><p class=\"  \">spaces</p><p>bare</p><p class=\"named\">named</p></div>" +
+	"<form id=\"search\" method=\"get\"><input type=\"search\"></form><form id=\"upper\" method=\"GET\"></form><form id=\"implicit\"></form>");
 
 let failed = false;
 
@@ -22,6 +23,10 @@ for (const compressHTML of [true, false]) {
 	check("a class attribute holding only spaces is kept" + label, spacesElement.hasAttribute("class"), true);
 	check("control: no attribute is added" + label, bareElement.attributes.length, 0);
 	check("control: a class name is kept" + label, namedElement.getAttribute("class"), "named");
+	// GET is the default submission method, but a stylesheet can select the explicit attribute.
+	check("the search form still matches the method selector" + label, doc.getElementById("search").matches("form[method=\"get\"]"), true);
+	check("the form method keeps its original case" + label, doc.getElementById("upper").getAttribute("method"), "GET");
+	check("control: no method is added to a form" + label, doc.getElementById("implicit").hasAttribute("method"), false);
 }
 
 if (failed) {
