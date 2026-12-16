@@ -338,6 +338,40 @@ for (const [description, getResponse] of Object.entries(INVALID_ANSWERS)) {
 	check("a server of the list of the caller is asked, a longer host name is not", [asked, otherResult.failures.map(failure => failure.url)], [["https://first.example"], ["https://notfirst.example", "https://first.example.org"]]);
 }
 
+// Chromium writes the "*" of a host name as "%2A" when it parses an address (Chrome 159:
+// new URL("https://*.calendar.opentimestamps.org").hostname is "%2A.calendar.opentimestamps.org"),
+// where Firefox, Deno and Node.js keep it. A pattern read through the parser then matched no
+// server at all there: the Manifest V3 extension refused the four public calendars and could not
+// complete any proof (found on 2026-12-16 with a real proof, which Firefox completed). The parser
+// of this runtime is given the behaviour of the one of Chromium for this block.
+{
+	const digest = await sha256(DATA);
+	const allowedUrls = ["https://alice.btc.calendar.opentimestamps.org", "https://bob.btc.calendar.opentimestamps.org", "https://finney.calendar.eternitywall.com", "https://btc.calendar.catallaxy.com"];
+	const refusedUrls = ["https://evil.example", "https://calendar.opentimestamps.org.evil.example", "https://evilcalendar.opentimestamps.org", "https://single-file-wildcard.calendar.opentimestamps.org.evil.example"];
+	const proof = proofFile(digest, [...allowedUrls, ...refusedUrls].map((url, index) => concat([0xf0, 0x01, index], pendingAttestation(url))));
+	const asked = [];
+	const NativeURL = globalThis.URL;
+	globalThis.URL = class extends NativeURL {
+		get hostname() {
+			return super.hostname.replace(/\*/g, "%2A");
+		}
+	};
+	let result;
+	try {
+		check("control: the parser writes the wildcard of a host name as Chromium does", new URL("https://*.example.org").hostname, "%2A.example.org");
+		result = await upgradeProof(proof, {
+			fetch: async resource => {
+				asked.push(new NativeURL(resource).origin);
+				return { ok: false, status: 404 };
+			}
+		});
+	} finally {
+		globalThis.URL = NativeURL;
+	}
+	check("the calendars of the public servers are asked with the address parser of Chromium", asked.sort(), allowedUrls.slice().sort());
+	check("the other servers are still refused with it", result.failures, refusedUrls.map(url => ({ url, message: NOT_ALLOWED_MESSAGE })));
+}
+
 // a file naming many servers gets a bounded number of requests
 {
 	const digest = await sha256(DATA);

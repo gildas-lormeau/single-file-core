@@ -89,6 +89,8 @@ const PROOF_SUBJECT = "the proof";
 const URL_ALLOWED_CHARACTERS_REGEXP = /^[A-Za-z0-9\-._/:]+$/;
 const REGEXP_SPECIAL_CHARACTERS_REGEXP = /[.+?^${}()|[\]\\]/g;
 const HOSTNAME_WILDCARD_REGEXP = /\*/g;
+const HOSTNAME_WILDCARD_PLACEHOLDER = "single-file-wildcard";
+const HOSTNAME_WILDCARD_PLACEHOLDER_REGEXP = /single-file-wildcard/g;
 const TRAILING_SLASHES_REGEXP = /\/+$/;
 const EMPTY_OPERAND = new Uint8Array(0);
 
@@ -441,12 +443,12 @@ function getProofInfo(digest, digestAlgorithm, timestamp) {
 function isAllowedUrl(url, whitelist) {
 	const parsedUrl = parseUrl(url);
 	return Boolean(parsedUrl) && !parsedUrl.username && !parsedUrl.password && !parsedUrl.search && !parsedUrl.hash && whitelist.some(pattern => {
-		const parsedPattern = parseUrl(pattern);
+		const parsedPattern = parseUrl(pattern.replace(HOSTNAME_WILDCARD_REGEXP, HOSTNAME_WILDCARD_PLACEHOLDER));
 		return Boolean(parsedPattern) &&
 			parsedPattern.protocol == parsedUrl.protocol &&
 			parsedPattern.port == parsedUrl.port &&
 			getPath(parsedPattern) == getPath(parsedUrl) &&
-			new RegExp("^" + parsedPattern.hostname.replace(REGEXP_SPECIAL_CHARACTERS_REGEXP, "\\$&").replace(HOSTNAME_WILDCARD_REGEXP, ".*") + "$").test(parsedUrl.hostname);
+			new RegExp("^" + parsedPattern.hostname.replace(REGEXP_SPECIAL_CHARACTERS_REGEXP, "\\$&").replace(HOSTNAME_WILDCARD_PLACEHOLDER_REGEXP, ".*") + "$").test(parsedUrl.hostname);
 	});
 }
 
