@@ -94,7 +94,11 @@ function startCalendars({ confirmed = [], responses = {} } = {}) {
 		if (options.method == "POST") {
 			const commitment = new Uint8Array(options.body);
 			const suffix = crypto.getRandomValues(new Uint8Array(SUFFIX_LENGTH));
-			requests.push({ origin: url.origin, message: hex(await sha256(concat(commitment, suffix))) });
+			// recorded before the hash is awaited: the servers are asked at the same time, and the
+			// hashes do not always end in the order of the requests (seen on a CI runner)
+			const request = { origin: url.origin };
+			requests.push(request);
+			request.message = hex(await sha256(concat(commitment, suffix)));
 			const body = concat([0xf0, SUFFIX_LENGTH], suffix, [0x08], pendingAttestation(url.origin));
 			return { ok: true, status: 200, arrayBuffer: async () => body.slice().buffer };
 		}

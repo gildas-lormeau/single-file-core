@@ -67,10 +67,14 @@ function startCalendars(responses = {}) {
 		const origin = new TextEncoder().encode(url.origin);
 		const payload = concat([origin.length], origin);
 		const timestamp = concat([0xf0, SUFFIX_LENGTH], suffix, [0x08], [0x00], PENDING_ATTESTATION_TAG, [payload.length], payload);
-		requests.push({
+		// recorded before the hash is awaited: the servers are asked at the same time, and the
+		// hashes do not always end in the order of the requests (seen on a CI runner)
+		const request = {
 			origin: url.origin, path: url.pathname, method: options.method, headers: options.headers, signal: options.signal,
-			credentials: options.credentials, commitment: hex(commitment), message: hex(await sha256(concat(commitment, suffix)))
-		});
+			credentials: options.credentials, commitment: hex(commitment)
+		};
+		requests.push(request);
+		request.message = hex(await sha256(concat(commitment, suffix)));
 		const getResponse = responses[url.origin];
 		if (getResponse == "unreachable") {
 			throw new TypeError("fetch failed");
