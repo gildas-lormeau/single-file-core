@@ -79,6 +79,8 @@ const DATA_URI_PREFIX = "data:";
 const MANIFEST_OUTCOME_EMBEDDED = "embedded";
 const MANIFEST_OUTCOME_FAILED = "failed";
 const MANIFEST_OUTCOME_BLOCKED = "blocked";
+const FILE_PROTOCOL = "file:";
+const HTTP_URL_TEST = /^https?:/i;
 const MANIFEST_OUTCOME_REJECTED = "rejected";
 const MANIFEST_OUTCOME_OVERSIZED = "oversized";
 const MANIFEST_FETCHED_BY_PAGE = "page";
@@ -291,6 +293,10 @@ function getInstance(utilOptions) {
 			startTime = Date.now();
 			log("  // STARTED download url =", resourceURL, "asBinary =", options.asBinary);
 		}
+		if (testFileURL(resourceURL) && (HTTP_URL_TEST.test(options.documentURL) || HTTP_URL_TEST.test(options.stylesheetURL))) {
+			setManifestOutcome(entry, MANIFEST_OUTCOME_BLOCKED);
+			return getFetchResponse(resourceURL, options);
+		}
 		if (options.blockMixedContent && /^https:/i.test(options.baseURI) && !/^https:/i.test(resourceURL) && !/^blob:https:/i.test(resourceURL)) {
 			setManifestOutcome(entry, MANIFEST_OUTCOME_BLOCKED);
 			return getFetchResponse(resourceURL, options);
@@ -476,6 +482,15 @@ async function setManifestContent(entry, buffer) {
 	if (entry) {
 		entry.size = buffer.byteLength;
 		entry.sha256 = await helper.digest("SHA-256", buffer);
+	}
+}
+
+function testFileURL(resourceURL) {
+	try {
+		return new URL(resourceURL).protocol == FILE_PROTOCOL;
+		// eslint-disable-next-line no-unused-vars
+	} catch (error) {
+		return false;
 	}
 }
 

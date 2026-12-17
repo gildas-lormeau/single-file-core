@@ -201,6 +201,9 @@ class Runner {
 		this.root = root;
 		this.options = options;
 		this.options.url = this.options.url || (rootDocDefined && this.options.doc.documentURI);
+		if (root) {
+			this.options.documentURL = rootDocDefined && HTTP_URI_PREFIX.test(this.options.doc.documentURI) ? this.options.doc.documentURI : this.options.url;
+		}
 		const matchResourceReferrer = this.options.url.match(/^.*\//);
 		this.options.resourceReferrer = this.options.passReferrerOnError && matchResourceReferrer && matchResourceReferrer[0];
 		this.options.baseURI = rootDocDefined && (testValidURL(this.options.doc.baseURI) ? this.options.doc.baseURI : this.options.url);
@@ -479,6 +482,7 @@ class BatchRequest {
 					maxResourceSize: options.maxResourceSize,
 					maxResourceSizeEnabled: options.maxResourceSizeEnabled,
 					frameId: options.windowId,
+					documentURL: options.documentURL,
 					resourceReferrer: options.resourceReferrer,
 					referrerPolicy,
 					stylesheetURL,
@@ -657,6 +661,7 @@ class Processor {
 				maxResourceSizeEnabled: this.options.maxResourceSizeEnabled && !this.options.rootDocument,
 				charset,
 				frameId: this.options.windowId,
+				documentURL: this.options.documentURL,
 				resourceReferrer: this.options.resourceReferrer,
 				expectedType: "document",
 				acceptHeaders: this.options.acceptHeaders,
@@ -2026,6 +2031,9 @@ class Processor {
 			options.embeddedImage = null;
 			options.embeddedPdf = null;
 			options.url = frameData.baseURI;
+			if (frameData.url && HTTP_URI_PREFIX.test(frameData.url)) {
+				options.documentURL = frameData.url;
+			}
 			options.windowId = frameWindowId;
 			options.content = frameData.content;
 			options.canvases = frameData.canvases;
