@@ -726,7 +726,7 @@ function getElementsInfo(win, doc, element, options, data = { usedFonts: new Map
 				if (!elementHidden) {
 					if (options.compressHTML && computedStyle) {
 						const whiteSpace = computedStyle.getPropertyValue("white-space");
-						if (whiteSpace && whiteSpace.startsWith("pre")) {
+						if (whiteSpace && (whiteSpace.startsWith("pre") || whiteSpace.startsWith("break-spaces"))) {
 							element.setAttribute(PRESERVED_SPACE_ELEMENT_ATTRIBUTE_NAME, "");
 							data.markedElements.push(element);
 						}
