@@ -63,6 +63,7 @@ const Blob = globalThis.Blob;
 const URL = globalThis.URL;
 const atob = globalThis.atob;
 const TextDecoder = globalThis.TextDecoder;
+const TextEncoder = globalThis.TextEncoder;
 const Uint8Array = globalThis.Uint8Array;
 const Image = globalThis.Image;
 const OffscreenCanvas = globalThis.OffscreenCanvas;
@@ -91,7 +92,16 @@ const RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME = "data-sf-url-selector";
 const RESOURCE_URL_ATTRIBUTE_NAMES = ["src", "srcset", "poster", "background", "href", "data", RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME];
 const EMBEDDED_SVG_TYPE_SELECTORS = ["[type=\"image/svg+xml\"]", "[type=\"image/svg-xml\"]"];
 const EMBEDDED_PDF_TYPE_SELECTORS = ["[type=\"application/pdf\"]"];
-const EMBEDDED_CONTENT_TYPES = ["image/svg+xml", "application/pdf"];
+const EMBEDDED_SVG_CONTENT_TYPES = ["image/svg+xml", "image/svg-xml"];
+const EMBEDDED_PDF_CONTENT_TYPE = "application/pdf";
+const EMBEDDED_CONTENT_TYPES = ["image/svg+xml", EMBEDDED_PDF_CONTENT_TYPE];
+const EMBEDDED_DATA_URI_SELECTOR = "object[data^=\"data:\" i], embed[src^=\"data:\" i]";
+const SVG_SCRIPT_ELEMENTS_SELECTOR = "script, iframe, frame, object, embed";
+const SCRIPT_URI_SEPARATOR = ";";
+const PROCESSING_INSTRUCTION_NODE_TYPE = 7;
+const REGEXP_SCRIPT_URI_HINT = /script/i;
+const REGEXP_BASE64_DATA_URI = /;\s*base64\s*$/i;
+const REGEXP_WHITE_SPACE = /\s/g;
 const EMBEDDED_DATA_URI_PREFIXES = EMBEDDED_CONTENT_TYPES.map(contentType => "data:" + contentType);
 const EMBEDDED_TAG_NAMES = ["OBJECT", "EMBED"];
 const TYPE_ATTRIBUTE_NAME = "type";
@@ -143,6 +153,9 @@ export {
 	getEmbeddedResourceSelectors,
 	setEmbeddedResourceType,
 	getDataURIContentType,
+	testEmbeddedElement,
+	getScriptlessEmbeddedContent,
+	getScriptlessEmbeddedDataURI,
 	getProcessorHelperCommonClass,
 	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
@@ -200,6 +213,9 @@ class ProcessorHelperCommon {
 		]);
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll(getTagSelector("object", getEmbeddedPDFSelectors("data"))), "data", baseURI, options, null, resources, false, batchRequest, styles));
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll(getTagSelector("embed", getEmbeddedPDFSelectors("src"))), "src", baseURI, options, null, resources, false, batchRequest, styles));
+		if (options.blockScripts) {
+			resourcePromises.push(processEmbeddedDataURIs(doc));
+		}
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll("audio[src], audio > source[src]"), "src", baseURI, options, "audio", resources, false, batchRequest, styles));
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll("video[src], video > source[src]"), "src", baseURI, options, "video", resources, false, batchRequest, styles));
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll("audio track[src], video track[src]"), "src", baseURI, options, null, resources, false, batchRequest, styles));
@@ -1002,11 +1018,105 @@ function getEmbeddedResourceSelectors(attributeName) {
 }
 
 function setEmbeddedResourceType(element, contentType) {
-	if (EMBEDDED_TAG_NAMES.includes(element.tagName.toUpperCase()) && !element.getAttribute(TYPE_ATTRIBUTE_NAME) && contentType) {
-		const type = contentType.split(";")[0].trim().toLowerCase();
+	if (testEmbeddedElement(element) && !element.getAttribute(TYPE_ATTRIBUTE_NAME)) {
+		const type = getContentTypeName(contentType);
 		if (EMBEDDED_CONTENT_TYPES.includes(type)) {
 			element.setAttribute(TYPE_ATTRIBUTE_NAME, type);
 		}
+	}
+}
+
+function testEmbeddedElement(element) {
+	return EMBEDDED_TAG_NAMES.includes(element.tagName.toUpperCase());
+}
+
+function getContentTypeName(contentType) {
+	return (contentType || "").split(";")[0].trim().toLowerCase();
+}
+
+async function processEmbeddedDataURIs(doc) {
+	await Promise.all(Array.from(doc.querySelectorAll(EMBEDDED_DATA_URI_SELECTOR)).map(async element => {
+		const attributeName = element.tagName.toUpperCase() == "OBJECT" ? "data" : "src";
+		const dataURI = element.getAttribute(attributeName);
+		const content = await getScriptlessEmbeddedDataURI(dataURI);
+		if (content != dataURI) {
+			element.setAttribute(attributeName, content);
+		}
+	}));
+}
+
+async function getScriptlessEmbeddedDataURI(dataURI) {
+	const contentType = getContentTypeName(getDataURIContentType(dataURI));
+	if (contentType == EMBEDDED_PDF_CONTENT_TYPE) {
+		return dataURI;
+	}
+	if (EMBEDDED_SVG_CONTENT_TYPES.includes(contentType)) {
+		let svgContent;
+		try {
+			svgContent = getScriptlessSVGContent(getDataURIBytes(dataURI));
+			// eslint-disable-next-line no-unused-vars
+		} catch (error) {
+			// ignored
+		}
+		if (svgContent) {
+			return svgContent.modified ? toDataURI(svgContent.content, EMBEDDED_SVG_CONTENT_TYPES[0]) : dataURI;
+		}
+	}
+	return util.EMPTY_RESOURCE;
+}
+
+function getScriptlessEmbeddedContent(content, contentType) {
+	const contentTypeName = getContentTypeName(contentType);
+	if (contentTypeName == EMBEDDED_PDF_CONTENT_TYPE) {
+		return content;
+	}
+	if (EMBEDDED_SVG_CONTENT_TYPES.includes(contentTypeName)) {
+		const svgContent = getScriptlessSVGContent(content instanceof Uint8Array ? content : new Uint8Array(content));
+		if (svgContent) {
+			return svgContent.modified ? new TextEncoder().encode(svgContent.content) : content;
+		}
+	}
+}
+
+function getScriptlessSVGContent(bytes) {
+	const svgDoc = util.parseSVGContent(decodeSVGContent(bytes));
+	const rootElement = svgDoc.documentElement;
+	if (rootElement && rootElement.localName == "svg" && rootElement.namespaceURI == SVG_NAMESPACE) {
+		let modified = Array.from(svgDoc.childNodes).some(node => node.nodeType == PROCESSING_INSTRUCTION_NODE_TYPE);
+		svgDoc.querySelectorAll(SVG_SCRIPT_ELEMENTS_SELECTOR).forEach(element => {
+			element.remove();
+			modified = true;
+		});
+		svgDoc.querySelectorAll("*").forEach(element => Array.from(element.attributes).forEach(attribute => {
+			const localName = attribute.localName || attribute.name;
+			if (localName.toLowerCase().startsWith(EVENT_ATTRIBUTE_NAME_PREFIX) || testScriptURIs(attribute.value)) {
+				element.removeAttributeNS(attribute.namespaceURI, localName);
+				modified = true;
+			}
+		}));
+		return { content: rootElement.outerHTML, modified };
+	}
+}
+
+function testScriptURIs(value) {
+	return REGEXP_SCRIPT_URI_HINT.test(value) && value.split(SCRIPT_URI_SEPARATOR).some(url => {
+		try {
+			return new URL(url.trim()).protocol == JAVASCRIPT_URI_PROTOCOL;
+		} catch {
+			return false;
+		}
+	});
+}
+
+function getDataURIBytes(dataURI) {
+	const hashIndex = dataURI.indexOf("#");
+	const content = hashIndex == -1 ? dataURI : dataURI.substring(0, hashIndex);
+	const dataIndex = content.indexOf(",");
+	const data = decodeURIComponent(content.substring(dataIndex + 1));
+	if (REGEXP_BASE64_DATA_URI.test(content.substring(0, dataIndex))) {
+		return Uint8Array.from(atob(data.replace(REGEXP_WHITE_SPACE, "")), character => character.charCodeAt(0));
+	} else {
+		return new TextEncoder().encode(data);
 	}
 }
 

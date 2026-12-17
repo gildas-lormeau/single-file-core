@@ -90,6 +90,8 @@ import {
 	getProcessorHelperCommonClass,
 	setEmbeddedResourceType,
 	getDataURIContentType,
+	testEmbeddedElement,
+	getScriptlessEmbeddedDataURI,
 	FRAGMENT_URL_PREFIX,
 	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
@@ -511,6 +513,9 @@ function getProcessorHelperClass(utilInstance) {
 												// ignored
 											}
 										}
+									}
+									if (options.blockScripts && testEmbeddedElement(resourceElement) && !this.testEmptyResource(content)) {
+										content = await getScriptlessEmbeddedDataURI(content);
 									}
 									if (options.imageReductionFactor > 1 && expectedType == "image" && attributeName != "background") {
 										content = await resizeImage(doc, content, options, resourceElement);

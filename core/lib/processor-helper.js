@@ -57,6 +57,8 @@ let util;
 import {
 	getProcessorHelperCommonClass,
 	setEmbeddedResourceType,
+	testEmbeddedElement,
+	getScriptlessEmbeddedContent,
 	FRAGMENT_URL_PREFIX,
 	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
@@ -528,6 +530,9 @@ function getProcessorHelperClass(utilInstance) {
 												// ignored
 											}
 										}
+									}
+									if (options.blockScripts && testEmbeddedElement(resourceElement) && !this.testEmptyResource(content)) {
+										content = getScriptlessEmbeddedContent(content, contentType);
 									}
 									if (options.imageReductionFactor > 1 && expectedType == "image" && attributeName != "background" && !this.testEmptyResource(content)) {
 										const dataURI = await resizeImage(doc, await toDataURI(new Blob([content], { type: contentType })), options, resourceElement);
