@@ -91,7 +91,11 @@ const RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME = "data-sf-url-selector";
 const RESOURCE_URL_ATTRIBUTE_NAMES = ["src", "srcset", "poster", "background", "href", "data", RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME];
 const EMBEDDED_SVG_TYPE_SELECTORS = ["[type=\"image/svg+xml\"]", "[type=\"image/svg-xml\"]"];
 const EMBEDDED_PDF_TYPE_SELECTORS = ["[type=\"application/pdf\"]"];
-const EMBEDDED_DATA_URI_PREFIXES = ["data:image/svg+xml", "data:application/pdf"];
+const EMBEDDED_CONTENT_TYPES = ["image/svg+xml", "application/pdf"];
+const EMBEDDED_DATA_URI_PREFIXES = EMBEDDED_CONTENT_TYPES.map(contentType => "data:" + contentType);
+const EMBEDDED_TAG_NAMES = ["OBJECT", "EMBED"];
+const TYPE_ATTRIBUTE_NAME = "type";
+const REGEXP_DATA_URI_CONTENT_TYPE = /^data:([^;,]*)/i;
 const JPEG_CONTENT_TYPE = "image/jpeg";
 const WEBP_CONTENT_TYPE = "image/webp";
 const PNG_SIGNATURE_LENGTH = 8;
@@ -137,6 +141,8 @@ export {
 	FRAGMENT_URL_PREFIX,
 	RESOURCE_URL_ATTRIBUTE_NAMES,
 	getEmbeddedResourceSelectors,
+	setEmbeddedResourceType,
+	getDataURIContentType,
 	getProcessorHelperCommonClass,
 	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
@@ -993,6 +999,20 @@ function getEmbeddedResourceSelectors(attributeName) {
 		...getEmbeddedPDFSelectors(attributeName),
 		...EMBEDDED_DATA_URI_PREFIXES.map(prefix => "[" + attributeName + "^=\"" + prefix + "\" i]")
 	];
+}
+
+function setEmbeddedResourceType(element, contentType) {
+	if (EMBEDDED_TAG_NAMES.includes(element.tagName.toUpperCase()) && !element.getAttribute(TYPE_ATTRIBUTE_NAME) && contentType) {
+		const type = contentType.split(";")[0].trim().toLowerCase();
+		if (EMBEDDED_CONTENT_TYPES.includes(type)) {
+			element.setAttribute(TYPE_ATTRIBUTE_NAME, type);
+		}
+	}
+}
+
+function getDataURIContentType(dataURI) {
+	const match = dataURI.match(REGEXP_DATA_URI_CONTENT_TYPE);
+	return match ? match[1] : "";
 }
 
 function getTagSelector(tagName, selectors) {

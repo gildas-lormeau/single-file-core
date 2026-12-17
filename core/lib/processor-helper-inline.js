@@ -88,6 +88,8 @@ let util;
 
 import {
 	getProcessorHelperCommonClass,
+	setEmbeddedResourceType,
+	getDataURIContentType,
 	FRAGMENT_URL_PREFIX,
 	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
@@ -516,6 +518,7 @@ function getProcessorHelperClass(utilInstance) {
 									if (removeElementIfMissing && this.testEmptyResource(content)) {
 										resourceElement.remove();
 									} else if (!this.testEmptyResource(content)) {
+										setEmbeddedResourceType(resourceElement, getDataURIContentType(content));
 										let forbiddenPrefixFound = PREFIXES_FORBIDDEN_DATA_URI.filter(prefixDataURI => content.startsWith(prefixDataURI)).length;
 										if (expectedType == "image") {
 											if (forbiddenPrefixFound && Image) {

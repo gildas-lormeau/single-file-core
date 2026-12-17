@@ -7,7 +7,12 @@ import "./dom.js";
 // with the CLI, 2026-12-17). An <embed> with a type and a PDF <object> whose URL has no extension
 // (`/doc?id=1`) were removed on the first save for the same reason. They are now also recognised by
 // the `type` of both elements, PDF included, and by the media type of a data: URI.
-import { capture, html } from "./common.js";
+//
+// A page re-saved from an opened archive holds blob: URLs, which say nothing at all: the <object> and
+// the <embed> without a type were still removed (CLI, Chromium and Firefox, 2026-12-17). The capture
+// now writes the media type of the SVG or PDF file it fetched in the `type` of an element that has
+// none, so that the element is recognised whatever its URL becomes.
+import { capture, captureArchive, html } from "./common.js";
 
 const PAGE_URL = "https://example.com/page.html";
 const SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"></svg>";
@@ -15,16 +20,16 @@ const PDF = "%PDF-1.4";
 const SVG_DATA_URI = "data:image/svg+xml;base64," + btoa(SVG);
 const PDF_DATA_URI = "data:application/pdf;base64," + btoa(PDF);
 const KEPT = [
-	["an object with an SVG URL", "<object id=\"k1\" data=\"/img/a.svg\"></object>", SVG_DATA_URI],
-	["an embed with an SVG URL", "<embed id=\"k2\" src=\"/img/a.svg\">", SVG_DATA_URI],
-	["an object with a PDF URL", "<object id=\"k3\" data=\"/doc/a.pdf\"></object>", PDF_DATA_URI],
-	["an embed with a PDF URL", "<embed id=\"k4\" src=\"/doc/a.pdf\">", PDF_DATA_URI],
-	["an object with an SVG type", "<object id=\"k5\" type=\"image/svg+xml\" data=\"/chart?id=1\"></object>", SVG_DATA_URI],
-	["an embed with an SVG type", "<embed id=\"k6\" type=\"image/svg+xml\" src=\"/chart?id=1\">", SVG_DATA_URI],
-	["an object with a PDF type", "<object id=\"k7\" type=\"application/pdf\" data=\"/doc?id=1\"></object>", PDF_DATA_URI],
-	["an embed with a PDF type", "<embed id=\"k8\" type=\"application/pdf\" src=\"/doc?id=1\">", PDF_DATA_URI],
-	["an object with an SVG data: URI", "<object id=\"k9\" data=\"" + SVG_DATA_URI + "\"></object>", SVG_DATA_URI],
-	["an embed with a PDF data: URI", "<embed id=\"k10\" src=\"" + PDF_DATA_URI + "\">", PDF_DATA_URI]
+	["an object with an SVG URL", "<object id=\"k1\" data=\"/img/a.svg\"></object>", SVG_DATA_URI, "image/svg+xml"],
+	["an embed with an SVG URL", "<embed id=\"k2\" src=\"/img/a.svg\">", SVG_DATA_URI, "image/svg+xml"],
+	["an object with a PDF URL", "<object id=\"k3\" data=\"/doc/a.pdf\"></object>", PDF_DATA_URI, "application/pdf"],
+	["an embed with a PDF URL", "<embed id=\"k4\" src=\"/doc/a.pdf\">", PDF_DATA_URI, "application/pdf"],
+	["an object with an SVG type", "<object id=\"k5\" type=\"image/svg+xml\" data=\"/chart?id=1\"></object>", SVG_DATA_URI, "image/svg+xml"],
+	["an embed with an SVG type", "<embed id=\"k6\" type=\"image/svg+xml\" src=\"/chart?id=1\">", SVG_DATA_URI, "image/svg+xml"],
+	["an object with a PDF type", "<object id=\"k7\" type=\"application/pdf\" data=\"/doc?id=1\"></object>", PDF_DATA_URI, "application/pdf"],
+	["an embed with a PDF type", "<embed id=\"k8\" type=\"application/pdf\" src=\"/doc?id=1\">", PDF_DATA_URI, "application/pdf"],
+	["an object with an SVG data: URI", "<object id=\"k9\" data=\"" + SVG_DATA_URI + "\"></object>", SVG_DATA_URI, null],
+	["an embed with a PDF data: URI", "<embed id=\"k10\" src=\"" + PDF_DATA_URI + "\">", PDF_DATA_URI, null]
 ];
 const DISCARDED = [
 	["control: a plugin object", "<object id=\"d1\" type=\"application/x-shockwave-flash\" data=\"/movie.swf\"></object>"],
@@ -50,6 +55,26 @@ checkPage(saved, "");
 // The second save starts from the saved file alone: nothing can be fetched again.
 checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, content: saved }), " (page saved twice)");
 
+{
+	// In an archive the files are stored beside the page, and opening it replaces their names with
+	// blob: URLs: the type is what is left to recognise them.
+	const { content } = await captureArchive(RESOURCES, { url: PAGE_URL, content: PAGE });
+	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
+	check("an archive writes the type of an object", doc.getElementById("k1").getAttribute("type"), "image/svg+xml");
+	check("an archive writes the type of an embed", doc.getElementById("k4").getAttribute("type"), "application/pdf");
+	check("an archive keeps a type of the page", doc.getElementById("k7").getAttribute("type"), "application/pdf");
+}
+
+{
+	// The type is the one of the answer, never a guess from the URL: a file that is neither an SVG
+	// image nor a PDF gets none, and a type of the page is left as written.
+	const page = html("<object id=\"other\" data=\"/doc/b.pdf\"></object><object id=\"typed\" type=\"IMAGE/SVG+XML\" data=\"/img/a.svg\"></object>");
+	const content = await capture({ ...RESOURCES, [PAGE_URL]: { body: page }, "https://example.com/doc/b.pdf": { body: "ZIP", contentType: "application/zip" } }, { url: PAGE_URL, content: page });
+	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
+	check("control: another kind of file gets no type", doc.getElementById("other").getAttribute("type"), null);
+	check("control: a type of the page is not rewritten", doc.getElementById("typed").getAttribute("type"), "IMAGE/SVG+XML");
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
@@ -58,9 +83,10 @@ console.log("OK");
 
 function checkPage(content, label) {
 	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
-	KEPT.forEach(([elementLabel, element, expectedURL]) => {
+	KEPT.forEach(([elementLabel, element, expectedURL, expectedType]) => {
 		const savedElement = doc.getElementById(getId(element));
 		check(elementLabel + label, savedElement && (savedElement.getAttribute("data") || savedElement.getAttribute("src")), expectedURL);
+		check("the type of " + elementLabel + label, savedElement && savedElement.getAttribute("type"), expectedType);
 	});
 	DISCARDED.forEach(([elementLabel, element]) => check(elementLabel + label, doc.getElementById(getId(element)), null));
 }

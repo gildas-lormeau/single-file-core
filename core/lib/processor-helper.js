@@ -56,6 +56,7 @@ let util;
 
 import {
 	getProcessorHelperCommonClass,
+	setEmbeddedResourceType,
 	FRAGMENT_URL_PREFIX,
 	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
@@ -508,7 +509,7 @@ function getProcessorHelperClass(utilInstance) {
 										if (originURL != resourceURL) {
 											try {
 												resourceURL = originURL;
-												content = (await util.getContent(resourceURL, {
+												({ data: content, contentType } = await util.getContent(resourceURL, {
 													asBinary: true,
 													expectedType,
 													contentType: declaredContentType,
@@ -521,7 +522,7 @@ function getProcessorHelperClass(utilInstance) {
 													acceptHeaders: options.acceptHeaders,
 													networkTimeout: options.networkTimeout,
 													manifestEntries: options.manifestEntries
-												})).data;
+												}));
 												// eslint-disable-next-line no-unused-vars
 											} catch (error) {
 												// ignored
@@ -537,6 +538,7 @@ function getProcessorHelperClass(utilInstance) {
 									} else if (!this.testEmptyResource(content)) {
 										const imageResource = getImageResource(content, indexResource, extension, hash, resources);
 										resourceElement.setAttribute(attributeName, imageResource.urlValue);
+										setEmbeddedResourceType(resourceElement, contentType);
 										removeCrossOriginAttribute(resourceElement);
 										resources.images.set(imageResource.key, { name: imageResource.name, content: imageResource.content, extension, contentType, url: resourceURL });
 									}
