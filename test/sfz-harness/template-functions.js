@@ -103,6 +103,9 @@ check("the padding does not cut a character", await format("%pad-right<a|4|😀x
 check("the padding of plain characters", await format("%pad-left<ab|5|xy>"), "xyxab");
 check("a value long enough is not padded", await format("%pad-left<1234|3|0>"), "1234");
 check("a first character outside the basic plane", await format("%capitalize<𐐨x>"), "𐐀x");
+check("a combining accent inside a word does not start another word", await format("%titlecase<e\u0301cole-a\u0301rbol>"), "E\u0301cole-A\u0301rbol");
+check("a word after an emoji with a variation selector", await format("%titlecase<☀️vacation>"), "☀️Vacation");
+check("a leading combining mark before the first letter", await format("%titlecase<\u0301hotel>"), "\u0301Hotel");
 
 check("a value contains an empty text", await format("%if-contains<abc||yes|no>"), "yes");
 check("a value does not lack an empty text", await format("%if-not-contains<abc||yes|no>"), "no");

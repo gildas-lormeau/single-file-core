@@ -264,7 +264,7 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			const [firstCharacter = "", ...otherCharacters] = Array.from(value);
 			return firstCharacter.toUpperCase() + otherCharacters.join("");
 		},
-		"titlecase": value => value.replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, (match, separator, letter) => separator + letter.toUpperCase()),
+		"titlecase": value => value.replace(/((?:^|[^\p{L}\p{M}\p{N}'’])\p{M}*)(\p{L})/gu, (match, separator, letter) => separator + letter.toUpperCase()),
 		"replace": (value, searchValue, replaceValue = "") => searchValue ? replaceAll(value, searchValue, () => replaceValue) : value,
 		"trim": value => value.trim(),
 		"trim-left": value => value.trimLeft(),
