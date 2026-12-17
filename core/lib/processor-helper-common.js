@@ -87,6 +87,8 @@ const SELECTOR_SUPPORTS_SUFFIX = ")";
 const FRAGMENT_URL_PREFIX = "#";
 const DEFINED_PSEUDO_CLASS_NAME = "defined";
 const DEFINED_PSEUDO_CLASS_REPLACEMENT = ":not([data-single-file-undefined])";
+const RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME = "data-sf-url-selector";
+const RESOURCE_URL_ATTRIBUTE_NAMES = ["src", "srcset", "poster", "background", RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME];
 const JPEG_CONTENT_TYPE = "image/jpeg";
 const WEBP_CONTENT_TYPE = "image/webp";
 const PNG_SIGNATURE_LENGTH = 8;
@@ -130,6 +132,7 @@ let util, cssTree;
 
 export {
 	FRAGMENT_URL_PREFIX,
+	RESOURCE_URL_ATTRIBUTE_NAMES,
 	getProcessorHelperCommonClass,
 	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
@@ -535,6 +538,44 @@ class ProcessorHelperCommon {
 		});
 	}
 
+	replaceResourceURLSelectors(doc, stylesheets, resourceURLs) {
+		const selectorNodes = new Set();
+		stylesheets.forEach(({ stylesheet }) => stylesheet && cssTree.walk(stylesheet, {
+			visit: "AttributeSelector",
+			enter: node => {
+				if (node.matcher && RESOURCE_URL_ATTRIBUTE_NAMES.includes(decodeName(node.name.name))) {
+					selectorNodes.add(node);
+				}
+			}
+		}));
+		const testElement = doc.createElement("span");
+		const selectorIndexes = new Map();
+		selectorNodes.forEach(node => {
+			const selector = cssTree.generate(node);
+			if (testValidSelector(testElement, selector)) {
+				if (!selectorIndexes.has(selector)) {
+					selectorIndexes.set(selector, selectorIndexes.size);
+				}
+				Object.assign(node, {
+					name: { type: "Identifier", name: RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME },
+					matcher: "~=",
+					value: { type: "String", value: String(selectorIndexes.get(selector)) },
+					flags: null
+				});
+			}
+		});
+		resourceURLs.forEach((urls, element) => {
+			urls.forEach((url, attributeName) => testElement.setAttribute(attributeName, url));
+			const indexes = Array.from(selectorIndexes).filter(([selector]) => testElement.matches(selector)).map(([, index]) => index);
+			if (indexes.length) {
+				element.setAttribute(RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME, indexes.join(" "));
+			} else {
+				element.removeAttribute(RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME);
+			}
+			urls.forEach((url, attributeName) => testElement.removeAttribute(attributeName));
+		});
+	}
+
 	resolveStylesheetURLs(stylesheet, baseURI, workStylesheet, stylesheetReferrer, stylesheetReferrers) {
 		recoverFontFaceSources(stylesheet);
 		const urls = getUrlFunctions(stylesheet);
@@ -931,6 +972,15 @@ function getDisplayedCandidate(srcset, currentSrc, baseURI) {
 		// eslint-disable-next-line no-unused-vars
 	} catch (error) {
 		// ignored
+	}
+}
+
+function testValidSelector(element, selector) {
+	try {
+		element.matches(selector);
+		return true;
+	} catch {
+		return false;
 	}
 }
 
