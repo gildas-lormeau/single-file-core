@@ -96,6 +96,10 @@ const IGNORED_TAG_NAMES = ["SCRIPT", "NOSCRIPT", "META", "LINK", "TEMPLATE"];
 const ROOT_PSEUDO_ELEMENT_NAMES = [":before", ":after"];
 const BLOCK_CONTAINER_DISPLAY_VALUES = ["block", "flow-root", "list-item", "inline-block", "table-cell", "table-caption"];
 const BLOCK_LEVEL_DISPLAY_VALUES = ["block", "flow-root", "list-item", "flex", "grid", "table"];
+const REGEXP_SCRIPT_END_TAG = /<\/(script)(?=[\t\n\f\r />])/gi;
+const REGEXP_JSON_SCRIPT_TYPE = /^(?:[^/;]+\/(?:[^/;+]+\+)?json|importmap|speculationrules)$/;
+const REGEXP_LESS_THAN_SIGN = /</g;
+const ESCAPED_LESS_THAN_SIGN = "\\u003c";
 const REGEXP_SIMPLE_QUOTES_STRING = /^'(.*?)'$/;
 const REGEXP_DOUBLE_QUOTES_STRING = /^"(.*?)"$/;
 const FONT_WEIGHTS = {
@@ -415,6 +419,10 @@ function preProcessDoc(doc, win, options) {
 	const invalidElements = new Map();
 	let elementsInfo;
 	if (win && doc.documentElement) {
+		escapeScriptsText(doc);
+		if (doc.body) {
+			getShadowRoots(doc.body).forEach(shadowRoot => escapeScriptsText(shadowRoot));
+		}
 		markInvalidNesting(doc);
 		try {
 			doc.dispatchEvent(new CustomEvent(CLEAR_ADOPTED_STYLESHEETS_CACHE_EVENT));
@@ -991,8 +999,37 @@ function getResourcesInfo(win, doc, element, options, data, elementHidden, compu
 			element.setAttribute(SCRIPT_CHARSET_ATTRIBUTE_NAME, doc.characterSet);
 			data.markedElements.push(element);
 		}
-		element.textContent = element.textContent.replace(/<\/script>/gi, "<\\/script>");
+		escapeScriptText(element);
 	}
+}
+
+function escapeScriptsText(root) {
+	root.querySelectorAll("script").forEach(escapeScriptText);
+}
+
+function escapeScriptText(element) {
+	const textContent = element.textContent;
+	const escapedTextContent = getEscapedScriptText(element, textContent);
+	if (escapedTextContent != textContent) {
+		element.textContent = escapedTextContent;
+	}
+}
+
+function getEscapedScriptText(element, textContent) {
+	if (textContent.includes("<")) {
+		const type = (element.getAttribute("type") || "").split(";")[0].trim().toLowerCase();
+		if (REGEXP_JSON_SCRIPT_TYPE.test(type)) {
+			try {
+				JSON.parse(textContent);
+				return textContent.replace(REGEXP_LESS_THAN_SIGN, ESCAPED_LESS_THAN_SIGN);
+				// eslint-disable-next-line no-unused-vars
+			} catch (error) {
+				// ignored
+			}
+		}
+		return textContent.replace(REGEXP_SCRIPT_END_TAG, "<\\/$1");
+	}
+	return textContent;
 }
 
 function getUsedFont(computedStyle, usedFonts, usedFontsCharacters, drawnCharacters) {
