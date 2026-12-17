@@ -111,6 +111,18 @@ let failed = false;
 	check("control: the last <p> keeps its end tag", content.includes("<p>e</p>"), true);
 }
 
+// <command> was written as an element without an end tag. HTML parsers no longer know it: they
+// read it as an ordinary element, and what followed it in the saved page was inside it (seen in
+// Chrome 159, 2026-12-17).
+{
+	const doc = new globalThis.DOMParser().parseFromString("<!DOCTYPE html><html><head></head><body></body></html>", "text/html");
+	doc.body.appendChild(doc.createElement("command"));
+	doc.body.appendChild(doc.createElement("br"));
+	doc.body.appendChild(doc.createElement("div")).textContent = "after";
+	const content = serializer.process(doc, false);
+	check("a <command> element is written with its end tag", content.includes("<command></command><br><div>after</div>"), true);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
