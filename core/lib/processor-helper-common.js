@@ -89,6 +89,9 @@ const DEFINED_PSEUDO_CLASS_NAME = "defined";
 const DEFINED_PSEUDO_CLASS_REPLACEMENT = ":not([data-single-file-undefined])";
 const RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME = "data-sf-url-selector";
 const RESOURCE_URL_ATTRIBUTE_NAMES = ["src", "srcset", "poster", "background", "href", "data", RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME];
+const EMBEDDED_SVG_TYPE_SELECTORS = ["[type=\"image/svg+xml\"]", "[type=\"image/svg-xml\"]"];
+const EMBEDDED_PDF_TYPE_SELECTORS = ["[type=\"application/pdf\"]"];
+const EMBEDDED_DATA_URI_PREFIXES = ["data:image/svg+xml", "data:application/pdf"];
 const JPEG_CONTENT_TYPE = "image/jpeg";
 const WEBP_CONTENT_TYPE = "image/webp";
 const PNG_SIGNATURE_LENGTH = 8;
@@ -133,6 +136,7 @@ let util, cssTree;
 export {
 	FRAGMENT_URL_PREFIX,
 	RESOURCE_URL_ATTRIBUTE_NAMES,
+	getEmbeddedResourceSelectors,
 	getProcessorHelperCommonClass,
 	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
@@ -172,9 +176,9 @@ class ProcessorHelperCommon {
 		const displayedSrcsetElements = options.removeAlternativeImages && !options.blockImages ? keepDisplayedSrcsets(doc, baseURI, options) : new Set();
 		const processAttributeArgs = [
 			["link[href][rel*=\"icon\"]", "href", true],
-			["object[type=\"image/svg+xml\"], object[type=\"image/svg-xml\"], object[data*=\".svg\"]", "data"],
+			[getTagSelector("object", getEmbeddedSVGSelectors("data")), "data"],
 			["img[src], input[src][type=image]", "src", false, true],
-			["embed[src*=\".svg\"]", "src"],
+			[getTagSelector("embed", getEmbeddedSVGSelectors("src")), "src"],
 			["video[poster]", "poster"],
 			["*[background]", "background"],
 			["image, feImage", "xlink:href"],
@@ -188,8 +192,8 @@ class ProcessorHelperCommon {
 			this.processXLinks(doc.querySelectorAll("use"), doc, baseURI, options, resources, styles, batchRequest, "href"),
 			this.processSrcset(doc.querySelectorAll("img[srcset], source[srcset]"), baseURI, options, resources, batchRequest, displayedSrcsetElements)
 		]);
-		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll("object[data*=\".pdf\"]"), "data", baseURI, options, null, resources, false, batchRequest, styles));
-		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll("embed[src*=\".pdf\"]"), "src", baseURI, options, null, resources, false, batchRequest, styles));
+		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll(getTagSelector("object", getEmbeddedPDFSelectors("data"))), "data", baseURI, options, null, resources, false, batchRequest, styles));
+		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll(getTagSelector("embed", getEmbeddedPDFSelectors("src"))), "src", baseURI, options, null, resources, false, batchRequest, styles));
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll("audio[src], audio > source[src]"), "src", baseURI, options, "audio", resources, false, batchRequest, styles));
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll("video[src], video > source[src]"), "src", baseURI, options, "video", resources, false, batchRequest, styles));
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll("audio track[src], video track[src]"), "src", baseURI, options, null, resources, false, batchRequest, styles));
@@ -973,6 +977,26 @@ function getDisplayedCandidate(srcset, currentSrc, baseURI) {
 	} catch (error) {
 		// ignored
 	}
+}
+
+function getEmbeddedSVGSelectors(attributeName) {
+	return [...EMBEDDED_SVG_TYPE_SELECTORS, "[" + attributeName + "*=\".svg\"]"];
+}
+
+function getEmbeddedPDFSelectors(attributeName) {
+	return [...EMBEDDED_PDF_TYPE_SELECTORS, "[" + attributeName + "*=\".pdf\"]"];
+}
+
+function getEmbeddedResourceSelectors(attributeName) {
+	return [
+		...getEmbeddedSVGSelectors(attributeName),
+		...getEmbeddedPDFSelectors(attributeName),
+		...EMBEDDED_DATA_URI_PREFIXES.map(prefix => "[" + attributeName + "^=\"" + prefix + "\" i]")
+	];
+}
+
+function getTagSelector(tagName, selectors) {
+	return selectors.map(selector => tagName + selector).join(", ");
 }
 
 function testValidSelector(element, selector) {

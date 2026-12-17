@@ -23,6 +23,7 @@
 
 import {
 	RESOURCE_URL_ATTRIBUTE_NAMES,
+	getEmbeddedResourceSelectors,
 	getProcessorHelperClass,
 	cssTree
 } from "./processor-helper.js";
@@ -580,6 +581,8 @@ const UTF8_CHARSET = "utf-8";
 const TAINTED_CANVAS_WARNING_MESSAGE = "SingleFile: canvas elements tainted by a cross-origin resource, dropped from the page:";
 const EMPTY_RESOURCE = "data:,";
 const BROKEN_IMAGE_ATTRIBUTE_NAME = "data-sf-broken";
+const HTML_OBJECT_TYPE_SELECTOR = "[type=\"text/html\"]";
+const DISCARDED_OBJECTS_SELECTOR = "applet, object[data]" + getNegatedSelector([HTML_OBJECT_TYPE_SELECTOR, ...getEmbeddedResourceSelectors("data")]) + ", embed[src]" + getNegatedSelector(getEmbeddedResourceSelectors("src"));
 const SVG_KEPT_CONTENT_SELECTOR = "style, link, filter[id], clipPath[id], mask[id], linearGradient[id], radialGradient[id], pattern[id], marker[id]";
 const SVG_REFERENCE_ATTRIBUTE_NAMES = ["href", "xlink:href"];
 const ID_LIST_ATTRIBUTE_NAMES = ["aria-labelledby", "aria-describedby"];
@@ -1395,7 +1398,7 @@ class Processor {
 		}
 		this.doc.querySelectorAll("meta[http-equiv=refresh], meta[disabled-http-equiv]").forEach(element => element.remove());
 		this.doc.querySelectorAll("meta[http-equiv=\"content-security-policy\"]").forEach(element => element.remove());
-		const objectElements = this.doc.querySelectorAll("applet, object[data]:not([type=\"image/svg+xml\"]):not([type=\"image/svg-xml\"]):not([type=\"text/html\"]):not([data*=\".svg\"]):not([data*=\".pdf\"]), embed[src]:not([src*=\".svg\"]):not([src*=\".pdf\"])");
+		const objectElements = this.doc.querySelectorAll(DISCARDED_OBJECTS_SELECTOR);
 		this.stats.set("discarded", "objects", objectElements.length);
 		this.stats.set("processed", "objects", objectElements.length);
 		objectElements.forEach(element => element.remove());
@@ -2756,6 +2759,10 @@ function getParentTrackId(trackId) {
 function getPageDate(value, defaultDate) {
 	const date = typeof value == "number" || testString(value) ? new Date(value) : undefined;
 	return date === undefined || isNaN(date.getTime()) ? defaultDate : date;
+}
+
+function getNegatedSelector(selectors) {
+	return selectors.map(selector => ":not(" + selector + ")").join("");
 }
 
 function appendAdoptedStylesheets(rootElement, adoptedStyleSheets, processorHelper) {
