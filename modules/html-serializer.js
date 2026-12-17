@@ -42,7 +42,7 @@ const OMITTED_END_TAGS = [
 	{ tagName: "BODY", accept: next => !next || next.nodeType != Node_COMMENT_NODE },
 	{ tagName: "LI", accept: (next, element) => (!next && element.parentElement && (getTagName(element.parentElement) == "UL" || getTagName(element.parentElement) == "OL")) || (next && ["LI"].includes(getTagName(next))) },
 	{ tagName: "DT", accept: next => !next || ["DT", "DD"].includes(getTagName(next)) },
-	{ tagName: "P", accept: next => next && ["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DETAILS", "DIV", "DL", "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HR", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "TABLE", "UL"].includes(getTagName(next)) },
+	{ tagName: "P", accept: next => next && ["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "DETAILS", "DIV", "DL", "FIELDSET", "FIGCAPTION", "FIGURE", "FOOTER", "FORM", "H1", "H2", "H3", "H4", "H5", "H6", "HEADER", "HR", "MAIN", "NAV", "OL", "P", "PRE", "SECTION", "UL"].includes(getTagName(next)) },
 	{ tagName: "DD", accept: next => !next || ["DT", "DD"].includes(getTagName(next)) },
 	{ tagName: "RT", accept: next => !next || ["RT", "RP"].includes(getTagName(next)) },
 	{ tagName: "RP", accept: next => !next || ["RT", "RP"].includes(getTagName(next)) },

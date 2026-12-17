@@ -98,6 +98,19 @@ let failed = false;
 	check("control: the text of an HTML <script> is written as it is", content.includes("<script>if (a<b && c) {}</script>"), true);
 }
 
+// With the HTML compression, the end tag of a <p> is left out before the elements whose start tag
+// closes a paragraph. A <table> is one of them only when the page has a doctype: in a page without
+// one (quirks mode) the HTML parser leaves the paragraph open, and the table of the saved page was
+// inside it, within its border and its padding, with its font, and out of reach of `p + table`
+// (seen in Chrome 159, 2026-12-17). The test DOM has no quirks mode, so the text is what is read.
+{
+	const doc = new globalThis.DOMParser().parseFromString("<html><head></head><body><p>a</p><table><tbody><tr><td>b</td></tr></tbody></table><p>c</p><div>d</div><p>e</p></body></html>", "text/html");
+	const content = serializer.process(doc, true);
+	check("the end tag of a <p> is written before a <table>", content.includes("<p>a</p><table>"), true);
+	check("control: it is still left out before a <div>", content.includes("<p>c<div>d</div>"), true);
+	check("control: the last <p> keeps its end tag", content.includes("<p>e</p>"), true);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
