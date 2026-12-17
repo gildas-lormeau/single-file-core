@@ -4,7 +4,8 @@ import "./dom.js";
 // The capture replaces that URL (a data: URI in a page, a file name in an archive), so the selector
 // matched nothing in the saved page and the 20px smiley was displayed at its natural size of 704px
 // (SingleFile issue 439). The opposite happened as well: `img[src^="data:"]` and `img:not([src^="/"])`
-// matched every saved image. Each of these selectors is numbered: the elements it matched get its
+// matched every saved image. The links are in the same case, since they are made absolute:
+// `a[href="/"]` matched nothing and `a[href^="http"]` every link. Each of these selectors is numbered: the elements it matched get its
 // number in an attribute, and the stylesheet selects the number. The URL itself is not kept, since a
 // data: URI would be saved twice, and the original URLs are only saved when saveOriginalURLs is set.
 // Each rule below must select in the saved page the elements it selects in the live one.
@@ -27,6 +28,13 @@ const RULES = [
 	["the poster of a video", "orphans", "video[poster*=\"cover\"]", ["video"]],
 	["the URL of a frame", "widows", "iframe[src*=\"/embed/\"]", ["frame"]],
 	["a URL in a nested rule", "tab-size", "p { img[src$=\"photo.svg\"]", ["photo"], "}"],
+	["a link relative to the site", "fill-opacity", "a[href^=\"/\"]", ["local", "home"]],
+	["a link to the home page", "stroke-opacity", "a[href=\"/\"]", ["home"]],
+	["a link to another site", "flood-opacity", "a[href^=\"http\"]", ["external"]],
+	["a link that is not to another site", "stop-opacity", "a:not([href^=\"http\"])", ["local", "home", "anchor"]],
+	["a link to a part of the page", "stroke-miterlimit", "a[href^=\"#\"]", ["anchor"]],
+	["the data of an object", "font-size-adjust", "object[data$=\"photo.svg\"]", ["object"]],
+	["an image of an SVG", "shape-image-threshold", "image[href$=\"smile.svg\"]", ["svgimage"]],
 	["control: the presence of a URL", "column-count", "img[src]", ["smile", "photo", "placeholder"]],
 	["control: another attribute", "line-height", "img[alt=\"smile.svg\"]", ["photo"]]
 ];
@@ -35,6 +43,9 @@ const PAGE = html(
 	"<p><img id=\"smile\" src=\"/img/smile.svg\"><img id=\"photo\" src=\"/img/photo.svg\" alt=\"smile.svg\"></p>" +
 	"<img id=\"placeholder\" src=\"" + PLACEHOLDER + "\"><img id=\"candidates\" srcset=\"/img/wide.svg 2x\">" +
 	"<video id=\"video\" poster=\"/img/cover.svg\"></video>" +
+	"<a id=\"local\" href=\"/about\">about</a><a id=\"home\" href=\"/\">home</a><a id=\"external\" href=\"https://example.org/\">other</a><a id=\"anchor\" href=\"#top\">top</a>" +
+	"<object id=\"object\" type=\"image/svg+xml\" data=\"/img/photo.svg\"></object>" +
+	"<svg><image id=\"svgimage\" href=\"/img/smile.svg\"></image></svg>" +
 	"<iframe id=\"frame\" src=\"/embed/player.html\" " + WIN_ID_ATTRIBUTE_NAME + "=\"0.1\"></iframe>",
 	"<style>" + STYLES + "</style>");
 const RESOURCES = { [PAGE_URL]: { body: PAGE } };
