@@ -134,7 +134,7 @@ function serializeElement(element, compressHTML, omittedEndTagElements) {
 	let content = "";
 	if (!omittedStartTag || element.attributes.length) {
 		content = "<" + tagName.toLowerCase();
-		Array.from(element.attributes).forEach(attribute => content += serializeAttribute(attribute, element, compressHTML));
+		Array.from(element.attributes).forEach(attribute => content += serializeAttribute(attribute, compressHTML));
 		content += ">";
 	}
 	if (LEADING_NEWLINE_TAGS.includes(tagName) && element.firstChild && element.firstChild.nodeType == Node_TEXT_NODE && element.firstChild.textContent.startsWith("\n")) {
@@ -152,16 +152,16 @@ function serializeElement(element, compressHTML, omittedEndTagElements) {
 	return content;
 }
 
-function serializeAttribute(attribute, element, compressHTML) {
+function serializeAttribute(attribute, compressHTML) {
 	const name = attribute.name;
 	let content = "";
 	if (!name.match(/["'>/=]/)) {
 		let value = attribute.value;
-		if (compressHTML && name == "class") {
-			value = Array.from(element.classList).map(className => className.trim()).join(" ");
-		}
 		let simpleQuotesValue;
 		value = value.replace(/&/g, "&amp;").replace(/\u00a0/g, "&nbsp;");
+		if (name == "class") {
+			value = value.replace(/\r/g, "&#13;");
+		}
 		if (value.includes("\"")) {
 			if (value.includes("'") || !compressHTML) {
 				value = value.replace(/"/g, "&quot;");
