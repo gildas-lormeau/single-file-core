@@ -12,7 +12,13 @@ import { Window } from "npm:happy-dom@21.0.4";
 //   when it was a JavaScript one.
 // In JSON a `<` only occurs inside a string, where `<` is the same character, so every `<`
 // of a JSON script is written that way. In the other scripts, `</script` is rewritten whatever
-// closes the tag. `<!--` in JavaScript is NOT rewritten: outside a string it is code (`a<!--b`).
+// closes the tag.
+// `<!--` cannot be rewritten everywhere in JavaScript: outside a string it is code (it opens a
+// comment in a classic script). It is written `<\!--`, the same text in a string, a template or a
+// regular expression, only in a script whose end tag the parser would ignore: one that opens a
+// comment, then a script tag, and does not close the comment. Rewriting `</script` can put a text
+// in that case (`<!-- <script></script>` is closed by its own end tag until it is rewritten), so
+// the test is made on the rewritten text. A script that is not in that case is left as it is.
 import { helper } from "./common.js";
 
 let failed = false;
@@ -43,7 +49,24 @@ const invalidJSON = addScript("application/json", "{ not json " + END_TAG + " >"
 const javascript = addScript(undefined, "var a = '" + END_TAG + ">', b = '" + END_TAG + " >', c = '" + END_TAG + "/>', d = '" + END_TAG + "\n>', e = '" + END_TAG + "s>';");
 const upperCase = addScript("text/javascript", "var a = '</SCRIPT >';");
 const plainJavascript = addScript(undefined, "if (a < b) { c = '<p>'; }");
-const comment = addScript(undefined, "var a = '<!-- <" + "script>';");
+const OPENING = "<!-- <" + "script";
+const ignoredEndTagCases = [
+	["a comment and a script opened in a string", "var a = '" + OPENING + ">';", "var a = '<\\!-- <" + "script>';"],
+	["whatever the case and the end of the tag", "var a = '<!--x<" + "SCRIPT\n';", "var a = '<\\!--x<" + "SCRIPT\n';"],
+	["a text its own end tag closed until it was rewritten", "var a = '" + OPENING + ">" + END_TAG + ">';", "var a = '<\\!-- <" + "script><\\/script>';"],
+	["a second comment opened after a closed one", "/* <!-- --> */ var a = '" + OPENING + " ';", "/* <\\!-- --> */ var a = '<\\!-- <" + "script ';"],
+	["a JSON script that cannot be parsed", "{ not json " + OPENING + ">", "{ not json <\\!-- <" + "script>", "application/json"]
+].map(([label, text, expected, type]) => [label, addScript(type, text), expected]);
+const untouchedCases = [
+	["a comment that is closed", "var a = '" + OPENING + "> -->';"],
+	["a comment closed by the dashes that open it", "var a = '<!--> <" + "script>';"],
+	["a comment closed with one more dash", "var a = '<!---> <" + "script>';"],
+	["a comment without a script tag", "var a = '<!-- text';"],
+	["a script tag without a comment", "var a = '<" + "script>';"],
+	["a script tag before the comment", "var a = '<" + "script> <!--';"],
+	["a tag that only starts like a script tag", "var a = '<!-- <" + "scripts> <" + "script-x> <" + "script';"],
+	["a legacy comment around the whole script", "<!--\ndocument.write('<" + "script src=a.js><\\/script>');\n//-->"]
+].map(([label, text]) => [label, addScript(undefined, text), text]);
 helper.preProcessDoc(document, window, {});
 
 [["a JSON-LD script", jsonLD], ["a JSON script", json], ["a JSON-LD type written with spaces and capitals", spacedType]].forEach(([label, element]) => {
@@ -57,7 +80,8 @@ check("a JSON script that cannot be parsed gets the rule of the other scripts", 
 check("every form of the end tag is rewritten in JavaScript", javascript.textContent, "var a = '<\\/script>', b = '<\\/script >', c = '<\\/script/>', d = '<\\/script\n>', e = '" + END_TAG + "s>';");
 check("whatever its case", upperCase.textContent, "var a = '<\\/SCRIPT >';");
 check("control: a script without an end tag is left as it is", plainJavascript.textContent, "if (a < b) { c = '<p>'; }");
-check("known limit: a comment opening in JavaScript is left as it is", comment.textContent, "var a = '<!-- <" + "script>';");
+ignoredEndTagCases.forEach(([label, element, expected]) => check("the comment opening is rewritten: " + label, element.textContent, expected));
+untouchedCases.forEach(([label, element, expected]) => check("control, left as it is: " + label, element.textContent, expected));
 
 if (failed) {
 	console.log("FAILED");

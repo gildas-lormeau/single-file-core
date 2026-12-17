@@ -99,6 +99,14 @@ const BLOCK_LEVEL_DISPLAY_VALUES = ["block", "flow-root", "list-item", "flex", "
 const REGEXP_SCRIPT_END_TAG = /<\/(script)(?=[\t\n\f\r />])/gi;
 const REGEXP_JSON_SCRIPT_TYPE = /^(?:[^/;]+\/(?:[^/;+]+\+)?json|importmap|speculationrules)$/;
 const REGEXP_LESS_THAN_SIGN = /</g;
+const REGEXP_SCRIPT_DATA_TOKEN = /<!--|-->|<script(?=[\t\n\f\r />])/gi;
+const REGEXP_COMMENT_START = /<!--/g;
+const COMMENT_START = "<!--";
+const COMMENT_END = "-->";
+const ESCAPED_COMMENT_START = "<\\!--";
+const SCRIPT_DATA_STATE = 0;
+const SCRIPT_DATA_ESCAPED_STATE = 1;
+const SCRIPT_DATA_DOUBLE_ESCAPED_STATE = 2;
 const ESCAPED_LESS_THAN_SIGN = "\\u003c";
 const REGEXP_SIMPLE_QUOTES_STRING = /^'(.*?)'$/;
 const REGEXP_DOUBLE_QUOTES_STRING = /^"(.*?)"$/;
@@ -1027,9 +1035,29 @@ function getEscapedScriptText(element, textContent) {
 				// ignored
 			}
 		}
-		return textContent.replace(REGEXP_SCRIPT_END_TAG, "<\\/$1");
+		const escapedTextContent = textContent.replace(REGEXP_SCRIPT_END_TAG, "<\\/$1");
+		return testScriptEndTagIgnored(escapedTextContent) ? escapedTextContent.replace(REGEXP_COMMENT_START, ESCAPED_COMMENT_START) : escapedTextContent;
 	}
 	return textContent;
+}
+
+function testScriptEndTagIgnored(textContent) {
+	let state = SCRIPT_DATA_STATE, match;
+	REGEXP_SCRIPT_DATA_TOKEN.lastIndex = 0;
+	while ((match = REGEXP_SCRIPT_DATA_TOKEN.exec(textContent))) {
+		const token = match[0];
+		if (token == COMMENT_START) {
+			if (state == SCRIPT_DATA_STATE) {
+				state = SCRIPT_DATA_ESCAPED_STATE;
+			}
+			REGEXP_SCRIPT_DATA_TOKEN.lastIndex -= 2;
+		} else if (token == COMMENT_END) {
+			state = SCRIPT_DATA_STATE;
+		} else if (state == SCRIPT_DATA_ESCAPED_STATE) {
+			state = SCRIPT_DATA_DOUBLE_ESCAPED_STATE;
+		}
+	}
+	return state == SCRIPT_DATA_DOUBLE_ESCAPED_STATE;
 }
 
 function getUsedFont(computedStyle, usedFonts, usedFontsCharacters, drawnCharacters) {
