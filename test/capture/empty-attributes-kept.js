@@ -11,7 +11,7 @@ const PAGE = html(
 	"<style>p:not([class]) { color: red; } [id=\"\"] { margin: 1px; } p:lang(en) { padding: 1px; } form[method=\"get\"] { display: grid; } [class^=\"icon-\"] { display: inline-block; }</style>" +
 	"<div lang=\"en\"><p class=\"\" id=\"\" lang=\"\" dir=\"\" style=\"\">empty</p><p class=\"  \">spaces</p><p>bare</p><p class=\"named\">named</p></div>" +
 	"<form id=\"search\" method=\"get\"><input type=\"search\"></form><form id=\"upper\" method=\"GET\"></form><form id=\"implicit\"></form>" +
-	"<span id=\"icon\" class=\" icon-home\">Home</span><span id=\"return\" class=\"a&#13;b\">Return</span>");
+	"<span id=\"icon\" class=\" icon-home\">Home</span><span id=\"return\" class=\"a&#13;b\" title=\"c&#13;d\" data-note=\"e&#13;\">Return</span>");
 
 let failed = false;
 
@@ -25,7 +25,9 @@ for (const compressHTML of [true, false]) {
 	check("control: no attribute is added" + label, bareElement.attributes.length, 0);
 	check("a class prefix selector still excludes a leading space" + label, doc.getElementById("icon").matches("[class^=\"icon-\"]"), false);
 	check("a carriage return in a class is kept" + label, doc.getElementById("return").getAttribute("class"), "a\rb");
-	check("the class contains no literal CR for the HTML parser to turn into LF" + label, content.includes("a\rb"), false);
+	// The HTML parser turns a literal CR into LF, whatever the attribute: it is written as a character reference.
+	check("no attribute contains a literal CR for the HTML parser to turn into LF" + label, content.includes("\r"), false);
+	check("a carriage return in other attributes is kept" + label, ["title", "data-note"].map(name => doc.getElementById("return").getAttribute(name)), ["c\rd", "e\r"]);
 	check("control: a class name is kept" + label, namedElement.getAttribute("class"), "named");
 	// GET is the default submission method, but a stylesheet can select the explicit attribute.
 	check("the search form still matches the method selector" + label, doc.getElementById("search").matches("form[method=\"get\"]"), true);

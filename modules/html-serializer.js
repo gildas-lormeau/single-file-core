@@ -158,10 +158,7 @@ function serializeAttribute(attribute, compressHTML) {
 	if (!name.match(/["'>/=]/)) {
 		let value = attribute.value;
 		let simpleQuotesValue;
-		value = value.replace(/&/g, "&amp;").replace(/\u00a0/g, "&nbsp;");
-		if (name == "class") {
-			value = value.replace(/\r/g, "&#13;");
-		}
+		value = value.replace(/&/g, "&amp;").replace(/\u00a0/g, "&nbsp;").replace(/\r/g, "&#13;");
 		if (value.includes("\"")) {
 			if (value.includes("'") || !compressHTML) {
 				value = value.replace(/"/g, "&quot;");
