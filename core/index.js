@@ -22,6 +22,7 @@
  */
 
 import {
+	RESOURCE_URL_ATTRIBUTE_NAMES,
 	getProcessorHelperClass,
 	cssTree
 } from "./processor-helper.js";
@@ -104,6 +105,7 @@ const POST_PROCESS_STAGE = 4;
 const FINALIZE_STAGE = 5;
 const STAGES = [{
 	sequential: [
+		{ action: "recordResourceURLs" },
 		{ action: "preProcessPage" },
 		{ option: "loadDeferredContentKeepZoomLevel", action: "resetZoomLevel" },
 		{ option: "loadDeferredContentKeepEmulatedScreenSize", action: "resetZoomLevel" },
@@ -139,6 +141,7 @@ const STAGES = [{
 }, {
 	sequential: [
 		{ action: "restoreHiddenElementsContent" },
+		{ action: "replaceResourceURLSelectors" },
 		{ option: "applyPrintStylesheets", action: "applyPrintStylesheets" },
 		{ option: "removeUnusedStyles", action: "removeUnusedStyles" },
 		{ option: "removeAlternativeMedias", action: "removeAlternativeMedias" },
@@ -618,6 +621,7 @@ class Processor {
 		this.batchRequest = batchRequest;
 		this.stylesheets = new Map();
 		this.styles = new Map();
+		this.resourceURLs = new Map();
 		this.resources = {
 			cssVariables: new Map(),
 			fonts: new Map(),
@@ -874,6 +878,18 @@ class Processor {
 		return manifest;
 	}
 
+	recordResourceURLs(rootElement = this.doc) {
+		RESOURCE_URL_ATTRIBUTE_NAMES.forEach(attributeName =>
+			rootElement.querySelectorAll("[" + attributeName + "]").forEach(element => this.recordResourceURL(element, attributeName)));
+	}
+
+	recordResourceURL(element, attributeName) {
+		if (!this.resourceURLs.has(element)) {
+			this.resourceURLs.set(element, new Map());
+		}
+		this.resourceURLs.get(element).set(attributeName, element.getAttribute(attributeName));
+	}
+
 	preProcessPage() {
 		const hiddenNodeStylesheetContent = getHiddenNodeStylesheetContent();
 		this.doc.querySelectorAll("style").forEach(element => {
@@ -918,6 +934,7 @@ class Processor {
 								if ((!imgElement.getAttribute("src") || imgElement.getAttribute("src") == util.EMPTY_RESOURCE) && imgElement.getAttribute("data-src")) {
 									imageData.src = imgElement.dataset.src;
 									imgElement.setAttribute("src", imgElement.dataset.src);
+									this.recordResourceURL(imgElement, "src");
 									imgElement.removeAttribute("data-src");
 								}
 							}
@@ -929,6 +946,7 @@ class Processor {
 				this.doc.querySelectorAll("img[data-srcset]").forEach(imgElement => {
 					if (!imgElement.getAttribute("srcset") && imgElement.getAttribute("data-srcset")) {
 						imgElement.setAttribute("srcset", imgElement.dataset.srcset);
+						this.recordResourceURL(imgElement, "srcset");
 						imgElement.removeAttribute("data-srcset");
 					}
 				});
@@ -2066,6 +2084,7 @@ class Processor {
 		const processorHelper = this.processorHelper;
 		if (options.shadowRoots && options.shadowRoots.length) {
 			processElement(this.doc);
+			this.doc.querySelectorAll(SHADOWROOT_SELECTOR).forEach(templateElement => this.recordResourceURLs(templateElement));
 		}
 
 		function processElement(element) {
@@ -2144,6 +2163,11 @@ class Processor {
 				}
 			});
 		}
+	}
+
+	replaceResourceURLSelectors() {
+		this.processorHelper.replaceResourceURLSelectors(this.doc, this.stylesheets, this.resourceURLs);
+		this.resourceURLs.clear();
 	}
 
 	removeUnusedStyles() {
