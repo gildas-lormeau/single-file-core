@@ -92,14 +92,27 @@ const RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME = "data-sf-url-selector";
 const RESOURCE_URL_ATTRIBUTE_NAMES = ["src", "srcset", "poster", "background", "href", "data", RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME];
 const EMBEDDED_SVG_TYPE_SELECTORS = ["[type=\"image/svg+xml\"]", "[type=\"image/svg-xml\"]"];
 const EMBEDDED_PDF_TYPE_SELECTORS = ["[type=\"application/pdf\"]"];
-const EMBEDDED_SVG_CONTENT_TYPES = ["image/svg+xml", "image/svg-xml"];
+const EMBEDDED_SVG_CONTENT_TYPE = "image/svg+xml";
 const EMBEDDED_PDF_CONTENT_TYPE = "application/pdf";
-const EMBEDDED_CONTENT_TYPES = ["image/svg+xml", EMBEDDED_PDF_CONTENT_TYPE];
+const EMBEDDED_SVG_EXTENSION = ".svg";
+const EMBEDDED_PDF_EXTENSION = ".pdf";
+const EMBEDDED_CONTENT_TYPES = [EMBEDDED_SVG_CONTENT_TYPE, EMBEDDED_PDF_CONTENT_TYPE];
 const EMBEDDED_DATA_URI_SELECTOR = "object[data^=\"data:\" i], embed[src^=\"data:\" i]";
-const SVG_SCRIPT_ELEMENTS_SELECTOR = "script, iframe, frame, object, embed";
+const SVG_SCRIPT_ELEMENTS_SELECTOR = "script, iframe, frame, object, embed, meta, base, link, form";
+const SVG_LINK_ELEMENT_NAMES = ["a", "area"];
+const SVG_ANIMATION_ELEMENT_NAMES = ["animate", "set"];
+const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
+const DATA_URI_PROTOCOL = "data:";
+const MARKUP_PREFIX_BYTES = [0x00, 0x09, 0x0a, 0x0c, 0x0d, 0x20, 0xef, 0xbb, 0xbf, 0xfe, 0xff];
+const MARKUP_START_BYTE = 0x3c;
+const MARKUP_SIGNATURE_MAX_OFFSET = 1024;
+const PDF_SIGNATURE = [0x25, 0x50, 0x44, 0x46, 0x2d];
+const PDF_SIGNATURE_MAX_OFFSET = 1024;
+const PERCENT_BYTE = 0x25;
+const REGEXP_HEX_BYTE = /^[0-9a-f]{2}$/i;
+const REGEXP_URL_REMOVED_CHARACTERS = /[\t\n\r]/g;
 const SCRIPT_URI_SEPARATOR = ";";
 const PROCESSING_INSTRUCTION_NODE_TYPE = 7;
-const REGEXP_SCRIPT_URI_HINT = /script/i;
 const REGEXP_BASE64_DATA_URI = /;\s*base64\s*$/i;
 const REGEXP_WHITE_SPACE = /\s/g;
 const EMBEDDED_DATA_URI_PREFIXES = EMBEDDED_CONTENT_TYPES.map(contentType => "data:" + contentType);
@@ -1046,36 +1059,63 @@ async function processEmbeddedDataURIs(doc) {
 }
 
 async function getScriptlessEmbeddedDataURI(dataURI) {
-	const contentType = getContentTypeName(getDataURIContentType(dataURI));
-	if (contentType == EMBEDDED_PDF_CONTENT_TYPE) {
-		return dataURI;
+	let embeddedContent;
+	try {
+		embeddedContent = getScriptlessEmbeddedContent(getDataURIBytes(dataURI));
+		// eslint-disable-next-line no-unused-vars
+	} catch (error) {
+		// ignored
 	}
-	if (EMBEDDED_SVG_CONTENT_TYPES.includes(contentType)) {
-		let svgContent;
-		try {
-			svgContent = getScriptlessSVGContent(getDataURIBytes(dataURI));
-			// eslint-disable-next-line no-unused-vars
-		} catch (error) {
-			// ignored
-		}
-		if (svgContent) {
-			return svgContent.modified ? toDataURI(svgContent.content, EMBEDDED_SVG_CONTENT_TYPES[0]) : dataURI;
+	if (embeddedContent) {
+		if (embeddedContent.modified || getContentTypeName(getDataURIContentType(dataURI)) != embeddedContent.contentType) {
+			return toDataURI(embeddedContent.content, embeddedContent.contentType);
+		} else {
+			return dataURI;
 		}
 	}
 	return util.EMPTY_RESOURCE;
 }
 
-function getScriptlessEmbeddedContent(content, contentType) {
-	const contentTypeName = getContentTypeName(contentType);
-	if (contentTypeName == EMBEDDED_PDF_CONTENT_TYPE) {
-		return content;
-	}
-	if (EMBEDDED_SVG_CONTENT_TYPES.includes(contentTypeName)) {
-		const svgContent = getScriptlessSVGContent(content instanceof Uint8Array ? content : new Uint8Array(content));
-		if (svgContent) {
-			return svgContent.modified ? new TextEncoder().encode(svgContent.content) : content;
+function getScriptlessEmbeddedContent(content) {
+	const bytes = content instanceof Uint8Array ? content : new Uint8Array(content);
+	let svgContent;
+	if (testMarkupContent(bytes)) {
+		try {
+			svgContent = getScriptlessSVGContent(bytes);
+			// eslint-disable-next-line no-unused-vars
+		} catch (error) {
+			// ignored
 		}
 	}
+	if (svgContent) {
+		return {
+			content: svgContent.modified ? new TextEncoder().encode(svgContent.content) : content,
+			contentType: EMBEDDED_SVG_CONTENT_TYPE,
+			extension: EMBEDDED_SVG_EXTENSION,
+			modified: svgContent.modified
+		};
+	} else if (testPDFContent(bytes)) {
+		return { content, contentType: EMBEDDED_PDF_CONTENT_TYPE, extension: EMBEDDED_PDF_EXTENSION, modified: false };
+	}
+}
+
+function testMarkupContent(bytes) {
+	const maxIndex = Math.min(bytes.length, MARKUP_SIGNATURE_MAX_OFFSET);
+	let index = 0;
+	while (index < maxIndex && MARKUP_PREFIX_BYTES.includes(bytes[index])) {
+		index++;
+	}
+	return bytes[index] == MARKUP_START_BYTE;
+}
+
+function testPDFContent(bytes) {
+	const maxIndex = Math.min(bytes.length, PDF_SIGNATURE_MAX_OFFSET) - PDF_SIGNATURE.length;
+	for (let index = 0; index <= maxIndex; index++) {
+		if (PDF_SIGNATURE.every((byte, byteIndex) => bytes[index + byteIndex] == byte)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 function getScriptlessSVGContent(bytes) {
@@ -1087,21 +1127,40 @@ function getScriptlessSVGContent(bytes) {
 			element.remove();
 			modified = true;
 		});
-		svgDoc.querySelectorAll("*").forEach(element => Array.from(element.attributes).forEach(attribute => {
-			const localName = attribute.localName || attribute.name;
-			if (localName.toLowerCase().startsWith(EVENT_ATTRIBUTE_NAME_PREFIX) || testScriptURIs(attribute.value)) {
-				element.removeAttributeNS(attribute.namespaceURI, localName);
-				modified = true;
-			}
-		}));
+		const elements = Array.from(svgDoc.querySelectorAll("*"));
+		const linkElements = elements.filter(element => SVG_LINK_ELEMENT_NAMES.includes(element.localName.toLowerCase()));
+		elements.forEach(element => {
+			const dataURIsRemoved = linkElements.includes(element) || testLinkAnimation(element, linkElements);
+			Array.from(element.attributes).forEach(attribute => {
+				const localName = attribute.localName || attribute.name;
+				if (localName.toLowerCase().startsWith(EVENT_ATTRIBUTE_NAME_PREFIX) || testScriptURIs(attribute.value, dataURIsRemoved)) {
+					element.removeAttributeNS(attribute.namespaceURI, localName);
+					modified = true;
+				}
+			});
+		});
 		return { content: rootElement.outerHTML, modified };
 	}
 }
 
-function testScriptURIs(value) {
-	return REGEXP_SCRIPT_URI_HINT.test(value) && value.split(SCRIPT_URI_SEPARATOR).some(url => {
+function testLinkAnimation(element, linkElements) {
+	if (SVG_ANIMATION_ELEMENT_NAMES.includes(element.localName.toLowerCase())) {
+		const targetReference = element.getAttribute("href") || element.getAttributeNS(XLINK_NAMESPACE, "href");
+		if (targetReference) {
+			const targetId = targetReference.trim().substring(1);
+			return !targetReference.trim().startsWith("#") || linkElements.some(linkElement => linkElement.getAttribute("id") == targetId);
+		} else {
+			return linkElements.includes(element.parentElement);
+		}
+	}
+	return false;
+}
+
+function testScriptURIs(value, dataURIsRemoved) {
+	return value.split(SCRIPT_URI_SEPARATOR).some(url => {
 		try {
-			return new URL(url.trim()).protocol == JAVASCRIPT_URI_PROTOCOL;
+			const protocol = new URL(url.trim()).protocol;
+			return protocol == JAVASCRIPT_URI_PROTOCOL || (dataURIsRemoved && protocol == DATA_URI_PROTOCOL);
 		} catch {
 			return false;
 		}
@@ -1110,14 +1169,30 @@ function testScriptURIs(value) {
 
 function getDataURIBytes(dataURI) {
 	const hashIndex = dataURI.indexOf("#");
-	const content = hashIndex == -1 ? dataURI : dataURI.substring(0, hashIndex);
+	const content = (hashIndex == -1 ? dataURI : dataURI.substring(0, hashIndex)).replace(REGEXP_URL_REMOVED_CHARACTERS, "");
 	const dataIndex = content.indexOf(",");
-	const data = decodeURIComponent(content.substring(dataIndex + 1));
+	const bytes = getPercentDecodedBytes(new TextEncoder().encode(content.substring(dataIndex + 1)));
 	if (REGEXP_BASE64_DATA_URI.test(content.substring(0, dataIndex))) {
-		return Uint8Array.from(atob(data.replace(REGEXP_WHITE_SPACE, "")), character => character.charCodeAt(0));
+		return Uint8Array.from(atob(new TextDecoder().decode(bytes).replace(REGEXP_WHITE_SPACE, "")), character => character.charCodeAt(0));
 	} else {
-		return new TextEncoder().encode(data);
+		return bytes;
 	}
+}
+
+function getPercentDecodedBytes(bytes) {
+	const decodedBytes = new Uint8Array(bytes.length);
+	let length = 0;
+	for (let index = 0; index < bytes.length; index++) {
+		const value = bytes[index] == PERCENT_BYTE ? String.fromCharCode(bytes[index + 1], bytes[index + 2]) : "";
+		if (REGEXP_HEX_BYTE.test(value)) {
+			decodedBytes[length] = parseInt(value, 16);
+			index += 2;
+		} else {
+			decodedBytes[length] = bytes[index];
+		}
+		length++;
+	}
+	return decodedBytes.subarray(0, length);
 }
 
 function getDataURIContentType(dataURI) {

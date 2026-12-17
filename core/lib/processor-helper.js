@@ -41,6 +41,7 @@ const LOCAL_SOURCE = "local(";
 const FONT_MAX_LOAD_DELAY = 5000;
 const SCRIPT_EXTENSION = ".js";
 const SVG_EXTENSION = ".svg";
+const EMBEDDED_RESOURCE_KEY_SUFFIX = "-embedded";
 const LINK_OWN_ATTRIBUTE_NAMES = ["rel", "type", "href", "media"];
 const CROSS_ORIGIN_ATTRIBUTE_NAME = "crossorigin";
 const SOURCE_TAG_NAME = "SOURCE";
@@ -50,7 +51,7 @@ const IMAGE_ATTRIBUTE_NAMES = ["src", "href", "data", "poster", "background", "x
 const IMAGE_ATTRIBUTE_SELECTOR = "[src], [href], [data], [poster], [background], [srcset], image, feImage";
 const SINGLE_BYTE_ENCODING = "windows-1252";
 const CONTENT_COMPARISON_CHUNK_SIZE = 1024 * 1024;
-const REGEXP_FRAGMENT_RESOURCE_KEY = /^\d+#/;
+const REGEXP_DERIVED_RESOURCE_KEY = /^\d+[#-]/;
 
 let util;
 
@@ -532,7 +533,15 @@ function getProcessorHelperClass(utilInstance) {
 										}
 									}
 									if (options.blockScripts && testEmbeddedElement(resourceElement) && !this.testEmptyResource(content)) {
-										content = getScriptlessEmbeddedContent(content, contentType);
+										const embeddedContent = getScriptlessEmbeddedContent(content);
+										if (embeddedContent) {
+											if (embeddedContent.modified || embeddedContent.extension != extension) {
+												indexResource += EMBEDDED_RESOURCE_KEY_SUFFIX;
+											}
+											({ content, contentType, extension } = embeddedContent);
+										} else {
+											content = undefined;
+										}
 									}
 									if (options.imageReductionFactor > 1 && expectedType == "image" && attributeName != "background" && !this.testEmptyResource(content)) {
 										const dataURI = await resizeImage(doc, await toDataURI(new Blob([content], { type: contentType })), options, resourceElement);
@@ -594,7 +603,7 @@ function getProcessorHelperClass(utilInstance) {
 				const unusedResources = Array.from(pageResources[resourceType]).filter(([, value]) => !textContent.includes(value.name));
 				unusedResources.forEach(([indexResource]) => pageResources[resourceType].delete(indexResource));
 				const orderedResources = Array.from(pageResources[resourceType]);
-				if (orderedResources.every(([indexResource]) => typeof indexResource == "number" || REGEXP_FRAGMENT_RESOURCE_KEY.test(indexResource))) {
+				if (orderedResources.every(([indexResource]) => typeof indexResource == "number" || REGEXP_DERIVED_RESOURCE_KEY.test(indexResource))) {
 					orderedResources.sort(([indexResource], [otherIndexResource]) => compareResourceKeys(indexResource, otherIndexResource));
 				}
 				resources[resourceType] = orderedResources.map(([, resource]) => resource);

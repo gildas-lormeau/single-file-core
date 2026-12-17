@@ -85,7 +85,18 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 	const scriptedSVG = "<?xml-stylesheet href=\"data:text/xsl,x\"?><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"4\" height=\"4\" onload=\"run()\">" +
 		"<rect id=\"kept\" width=\"4\" height=\"4\" fill=\"green\" onclick=\"run()\"/><script>run()</script><a href=\"javascript:run()\"><text>a</text></a><a xlink:href=\" JavaScript:run()\"><text>b</text></a>" +
 		"<a id=\"link\" href=\"https://example.com/\"><set attributeName=\"href\" to=\"javascript:run()\"/><animate attributeName=\"href\" values=\"#a; javascript:run()\"/></a>" +
-		"<foreignObject><iframe xmlns=\"http://www.w3.org/1999/xhtml\" srcdoc=\"&lt;script&gt;run()&lt;/script&gt;\"></iframe></foreignObject></svg>";
+		"<foreignObject><iframe xmlns=\"http://www.w3.org/1999/xhtml\" srcdoc=\"&lt;script&gt;run()&lt;/script&gt;\"></iframe></foreignObject>" +
+		// Found by a review of the first version of the cleaning and run in Chrome 159 and Firefox
+		// (2026-12-18): a refresh written in a <foreignObject> opens its target with no click, a line
+		// break inside the scheme is ignored by the URL parser, and a link or an animation of a link
+		// can open a data: document, which runs its own scripts.
+		"<foreignObject><meta xmlns=\"http://www.w3.org/1999/xhtml\" http-equiv=\"refresh\" content=\"0;url=data:text/html,&lt;script&gt;run()&lt;/script&gt;\"/>" +
+		"<base xmlns=\"http://www.w3.org/1999/xhtml\" href=\"https://example.org/\"/><link xmlns=\"http://www.w3.org/1999/xhtml\" rel=\"stylesheet\" href=\"/run().css\"/>" +
+		"<form xmlns=\"http://www.w3.org/1999/xhtml\" action=\"/run()\"><button>c</button></form></foreignObject>" +
+		"<a href=\"javascr&#10;ipt:run()\"><text>d</text></a><a href=\"&#9;java&#13;script:run()\"><text>e</text></a>" +
+		"<a id=\"datalink\" href=\"data:text/html,&lt;script&gt;run()&lt;/script&gt;\"><set attributeName=\"href\" to=\"data:text/html,run()\"/><text>f</text></a>" +
+		"<a id=\"target\"><text>g</text></a><animate href=\"#target\" attributeName=\"href\" values=\"#a;data:text/html;base64," + btoa("run()") + "\"/>" +
+		"<image id=\"picture\" href=\"data:image/png;base64,AAAA\"><set attributeName=\"href\" to=\"data:image/png;base64,BBBB\"/></image></svg>";
 	const xhtml = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><script>run()</script></body></html>";
 	const page = html(
 		"<object id=\"fetched\" data=\"/img/scripted.svg\"></object><embed id=\"embedded\" src=\"/img/scripted.svg\">" +
@@ -100,7 +111,7 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 		...RESOURCES,
 		[PAGE_URL]: { body: page },
 		"https://example.com/img/scripted.svg": { body: scriptedSVG, contentType: "image/svg+xml" },
-		"https://example.com/img/page.svg": { body: xhtml, contentType: "application/xhtml+xml" },
+		"https://example.com/img/page.svg": { body: xhtml, contentType: "image/svg+xml" },
 		"https://example.com/img/broken.svg": { body: "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>run()</script><g>", contentType: "image/svg+xml" }
 	};
 	const content = await capture(resources, { url: PAGE_URL, content: page, blockScripts: true });
@@ -108,8 +119,8 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 	const getURL = id => doc.getElementById(id).getAttribute("data") || doc.getElementById(id).getAttribute("src");
 	for (const id of ["fetched", "embedded", "written", "encoded"]) {
 		const svg = decodeDataURI(getURL(id));
-		check("an SVG file loses its scripts (" + id + ")", ["<script", "onload", "onclick", "javascript:", "<iframe", "xml-stylesheet", "run()"].filter(text => svg.toLowerCase().includes(text)), []);
-		check("and keeps the rest (" + id + ")", ["id=\"kept\"", "fill=\"green\"", "id=\"link\"", "https://example.com/"].filter(text => !svg.includes(text)), []);
+		check("an SVG file loses its scripts (" + id + ")", ["<script", "onload", "onclick", "javascript:", "<iframe", "xml-stylesheet", "<meta", "<base", "<link", "<form", "data:text/html", "run()", btoa("run()")].filter(text => svg.toLowerCase().includes(text)), []);
+		check("and keeps the rest (" + id + ")", ["id=\"kept\"", "fill=\"green\"", "id=\"link\"", "https://example.com/", "id=\"datalink\"", "id=\"target\"", "data:image/png;base64,AAAA", "data:image/png;base64,BBBB"].filter(text => !svg.includes(text)), []);
 	}
 	check("control: an SVG file without script is not rewritten", getURL("clean"), SVG_DATA_URI);
 	check("control: a PDF is not rewritten", getURL("pdf"), PDF_DATA_URI);
@@ -126,6 +137,67 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 	check("an archive stores no script", files.some(file => file.includes("run()")) || decodeAll(archive.content).includes("run()"), false);
 }
 
+{
+	// What a file is called says nothing about what it holds. A server can answer an SVG file as a PDF,
+	// and an archive then stored it under an SVG name with its scripts, which ran with the origin of
+	// the page (Chrome 159 and Firefox, 2026-12-18). The kind of the file is now read from its content,
+	// and the file is written under that kind.
+	const scriptedSVG = "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"kept\"/><script>run()</script></svg>";
+	const page = html(
+		"<object id=\"labelled\" data=\"/img/labelled.svg\"></object>" +
+		"<embed id=\"declared\" type=\"application/pdf\" src=\"/img/declared.svg\">" +
+		"<object id=\"unlabelled\" type=\"application/pdf\" data=\"/doc/unlabelled.pdf\"></object>" +
+		"<object id=\"written\" data=\"data:application/pdf;base64," + btoa(scriptedSVG) + "\"></object>" +
+		"<embed id=\"other\" type=\"application/pdf\" src=\"/doc/other.pdf\">" +
+		// A raw `%` is not an escape sequence: browsers keep it, and so does the capture, which emptied
+		// this element before.
+		"<object id=\"percent\" data=\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100%'></svg>\"></object>" +
+		"<object id=\"escaped\" data=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cscript%3Erun('100%')%3C/script%3E%3C/svg%3E\"></object>");
+	const resources = {
+		[PAGE_URL]: { body: page },
+		"https://example.com/img/labelled.svg": { body: scriptedSVG, contentType: "application/pdf" },
+		"https://example.com/img/declared.svg": { body: scriptedSVG, contentType: "application/octet-stream" },
+		"https://example.com/doc/unlabelled.pdf": { body: PDF, contentType: "application/octet-stream" },
+		"https://example.com/doc/other.pdf": { body: "<html><script>run()</script></html>", contentType: "application/pdf" }
+	};
+	const content = await capture(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
+	const getURL = id => doc.getElementById(id).getAttribute("data") || doc.getElementById(id).getAttribute("src");
+	check("an SVG file under another label loses its scripts", ["labelled", "declared", "written"].map(id => getURL(id).split(",")[0] + " " + decodeDataURI(getURL(id)).includes("id=\"kept\"")), Array(3).fill("data:image/svg+xml;base64 true"));
+	check("a PDF under another label is kept as a PDF", getURL("unlabelled"), PDF_DATA_URI);
+	check("a file that is neither is not embedded", !getURL("other") || getURL("other") == "data:,", true);
+	check("a data: URI with a raw % is kept", getURL("percent"), "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100%'></svg>");
+	check("and loses its scripts", decodeDataURI(getURL("escaped")), "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>");
+	check("no script is left in the saved page", decodeAll(content).includes("run("), false);
+
+	const archive = await captureArchive(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	const archiveDoc = new globalThis.DOMParser().parseFromString(archive.content, "text/html");
+	const files = getFiles(archive);
+	const getFile = id => files.find(file => file.name == (archiveDoc.getElementById(id).getAttribute("data") || archiveDoc.getElementById(id).getAttribute("src")));
+	check("an archive stores an SVG file under another label as a cleaned SVG file", ["labelled", "declared"].map(id => getFile(id).name.endsWith(".svg") + " " + getFile(id).text), Array(2).fill("true <svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"kept\"></rect></svg>"));
+	check("an archive stores a PDF under another label as a PDF", getFile("unlabelled").name.endsWith(".pdf") + " " + getFile("unlabelled").text, "true " + PDF);
+	check("an archive stores no script", files.some(file => file.text.includes("run(")) || decodeAll(archive.content).includes("run("), false);
+}
+
+{
+	// In an archive, an <img> and an <object> showing the same file shared one stored file, and the
+	// copy of the <img>, which is not cleaned because an image runs nothing, could replace the cleaned
+	// one (`<object type="">`, script run with the origin of the page, Chrome 159, 2026-12-18). A
+	// cleaned file is now stored on its own.
+	const scriptedSVG = "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"kept\"/><script>run()</script></svg>";
+	for (const elements of [["<img id=\"image\" src=\"/img/shared.svg\">", "<object id=\"object\" type=\"\" data=\"/img/shared.svg\"></object>"], ["<object id=\"object\" type=\"\" data=\"/img/shared.svg\"></object>", "<img id=\"image\" src=\"/img/shared.svg\">"]]) {
+		const page = html(elements.join(""));
+		const resources = { [PAGE_URL]: { body: page }, "https://example.com/img/shared.svg": { body: scriptedSVG, contentType: "image/svg+xml" } };
+		const archive = await captureArchive(resources, { url: PAGE_URL, content: page, blockScripts: true });
+		const doc = new globalThis.DOMParser().parseFromString(archive.content, "text/html");
+		const files = getFiles(archive);
+		const objectFile = files.find(file => file.name == doc.getElementById("object").getAttribute("data"));
+		const imageFile = files.find(file => file.name == doc.getElementById("image").getAttribute("src"));
+		check("an object sharing its file with an image gets a cleaned file", objectFile && objectFile.text, "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"kept\"></rect></svg>");
+		check("control: the image keeps the file as it is", imageFile && imageFile.text, scriptedSVG);
+	}
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
@@ -140,6 +212,10 @@ function checkPage(content, label) {
 		check("the type of " + elementLabel + label, savedElement && savedElement.getAttribute("type"), expectedType);
 	});
 	DISCARDED.forEach(([elementLabel, element]) => check(elementLabel + label, doc.getElementById(getId(element)), null));
+}
+
+function getFiles(archive) {
+	return Object.values(archive.resources).filter(Array.isArray).flat().map(resource => ({ name: resource.name, text: typeof resource.content == "string" ? resource.content : new TextDecoder().decode(new Uint8Array(resource.content)) }));
 }
 
 function decodeDataURI(dataURI) {
