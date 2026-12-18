@@ -233,6 +233,8 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 	const getURL = id => doc.getElementById(id).getAttribute("data") || doc.getElementById(id).getAttribute("src");
 	check("a file holding a parsererror element is not embedded", !getURL("polyglot") || getURL("polyglot") == "data:,", true);
 	check("markup is not taken for a PDF", !getURL("markup") || getURL("markup") == "data:,", true);
+	// The test DOM does not parse this file, so this check only shows that no script is left; that the
+	// charset is the one used was seen in the browsers.
 	check("a data: URI is read with its charset", !getURL("charset") || getURL("charset") == "data:," || !decodeDataURI(getURL("charset")).includes("<script"), true);
 	check("a data: URI keeps its fragment", getURL("fragment").endsWith("#view") && decodeDataURI(getURL("fragment").split("#")[0]), SVG);
 	check("an animation finds its link by an escaped id", decodeDataURI(getURL("target")).includes("id=\"set\"") + " " + decodeDataURI(getURL("target")).includes("data:"), "true false");
@@ -256,6 +258,54 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 	const archive = await captureArchive(resources, { url: PAGE_URL, content: page, blockScripts: true });
 	const doc = new globalThis.DOMParser().parseFromString(archive.content, "text/html");
 	check("files of different kinds are not merged", [doc.getElementById("image").getAttribute("src").split(".").pop(), doc.getElementById("object").getAttribute("data").split(".").pop()], ["svg", "pdf"]);
+}
+
+{
+	// Found by a third review (2026-12-18):
+	// - the cleaned file of an <object> showing `file.svg#v` and the file of an <img> showing
+	//   `file.svg#embedded-v` got the same name in an archive, and the save failed with "File already
+	//   exists" (CLI, exit 1);
+	// - Chrome 159 applies an animation whose `href` is empty to its parent, whatever its `xlink:href`
+	//   says, so a data: URL written for a link was kept (Firefox follows `xlink:href`);
+	// - a `type` of the page naming another kind than the one found in the file was left as written.
+	const views = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 4 4\"><view id=\"v\" viewBox=\"0 0 4 4\"/><view id=\"embedded-v\" viewBox=\"0 0 2 2\"/><rect id=\"kept\"/><script>run()</script></svg>";
+	const animated = "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\"><a id=\"link\" href=\"https://example.com/\">" +
+		"<set id=\"parent\" href=\"\" xlink:href=\"#other\" attributeName=\"href\" to=\"data:text/html,run()\"/></a>" +
+		"<rect id=\"other\"><set id=\"event\" attributeName=\"onclick\" to=\"run()\"/><set id=\"fill\" attributeName=\"fill\" to=\"red\"/></rect></svg>";
+	const page = html(
+		"<img id=\"image\" src=\"/img/views.svg#embedded-v\"><object id=\"object\" type=\"\" data=\"/img/views.svg#v\"></object>" +
+		"<object id=\"animated\" data=\"/img/animated.svg\"></object>" +
+		"<embed id=\"typed\" type=\"text/html\" src=\"/doc/a.pdf\">" +
+		"<object id=\"written\" type=\"application/pdf\" data=\"" + SVG_DATA_URI + "\"></object>");
+	const resources = {
+		...RESOURCES,
+		[PAGE_URL]: { body: page },
+		"https://example.com/img/views.svg": { body: views, contentType: "image/svg+xml" },
+		"https://example.com/img/animated.svg": { body: animated, contentType: "image/svg+xml" }
+	};
+	const content = await capture(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
+	const getURL = (id, pageDoc = doc) => pageDoc.getElementById(id).getAttribute("data") || pageDoc.getElementById(id).getAttribute("src");
+	const animatedSVG = decodeDataURI(getURL("animated"));
+	check("an animation with an empty href loses the data: URL of its parent link", ["id=\"parent\"", "id=\"link\"", "data:", "run("].map(text => animatedSVG.includes(text)), [true, true, false, false]);
+	check("an animation of an event attribute is removed", ["id=\"event\"", "id=\"fill\""].map(text => animatedSVG.includes(text)), [false, true]);
+	check("a type naming another kind is replaced", ["typed", "written"].map(id => doc.getElementById(id).getAttribute("type")), ["application/pdf", "image/svg+xml"]);
+
+	// A page saved without its scripts is clean when it is saved again the same way.
+	const savedAgain = await capture({ [PAGE_URL]: { body: content } }, { url: PAGE_URL, content, blockScripts: true });
+	const docAgain = new globalThis.DOMParser().parseFromString(savedAgain, "text/html");
+	check("a page saved twice keeps its cleaned files", ["object", "animated", "written"].map(id => decodeDataURI(getURL(id, docAgain).split("#")[0]) == decodeDataURI(getURL(id).split("#")[0])), [true, true, true]);
+	check("and its PDF", getURL("typed", docAgain), PDF_DATA_URI);
+
+	const archive = await captureArchive(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	const archiveDoc = new globalThis.DOMParser().parseFromString(archive.content, "text/html");
+	const files = getFiles(archive);
+	const names = files.map(file => file.name);
+	check("an archive gives every file its own name", names.filter((name, index) => names.indexOf(name) != index), []);
+	const objectFile = files.find(file => file.name == getURL("object", archiveDoc).split("#")[0]);
+	const imageFile = files.find(file => file.name == getURL("image", archiveDoc).split("#")[0]);
+	check("the file of an object shown with a fragment is cleaned", objectFile && [objectFile.text.includes("id=\"kept\""), objectFile.text.includes("run(")], [true, false]);
+	check("control: the image keeps a file of its own", imageFile && imageFile.name != objectFile.name && imageFile.text.includes("id=\"kept\""), true);
 }
 
 if (failed) {

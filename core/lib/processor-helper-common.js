@@ -101,6 +101,7 @@ const EMBEDDED_DATA_URI_SELECTOR = "object[data^=\"data:\" i], embed[src^=\"data
 const SVG_SCRIPT_ELEMENTS_SELECTOR = "script, iframe, frame, object, embed, meta, base, link, form";
 const SVG_LINK_ELEMENT_NAMES = ["a", "area"];
 const SVG_ANIMATION_ELEMENT_NAMES = ["animate", "set"];
+const ANIMATION_TARGET_ATTRIBUTE_NAME = "attributeName";
 const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
 const DATA_URI_PROTOCOL = "data:";
 const DATA_URI_BASE64_SUFFIX = ";base64";
@@ -1035,10 +1036,11 @@ function getEmbeddedResourceSelectors(attributeName) {
 	];
 }
 
-function setEmbeddedResourceType(element, contentType) {
-	if (testEmbeddedElement(element) && !element.getAttribute(TYPE_ATTRIBUTE_NAME)) {
+function setEmbeddedResourceType(element, contentType, typeReplaced) {
+	if (testEmbeddedElement(element)) {
 		const type = getContentTypeName(contentType);
-		if (EMBEDDED_CONTENT_TYPES.includes(type)) {
+		const elementType = element.getAttribute(TYPE_ATTRIBUTE_NAME);
+		if (EMBEDDED_CONTENT_TYPES.includes(type) && (!elementType || (typeReplaced && getContentTypeName(elementType) != type))) {
 			element.setAttribute(TYPE_ATTRIBUTE_NAME, type);
 		}
 	}
@@ -1060,6 +1062,7 @@ async function processEmbeddedDataURIs(doc) {
 		if (content != dataURI) {
 			element.setAttribute(attributeName, content);
 		}
+		setEmbeddedResourceType(element, getDataURIContentType(content), true);
 	}));
 }
 
@@ -1137,6 +1140,7 @@ function getScriptlessSVGContent(bytes, charset) {
 	const rootElement = svgDoc.documentElement;
 	if (rootElement && rootElement.localName == "svg" && rootElement.namespaceURI == SVG_NAMESPACE && !svgDoc.querySelector(XML_PARSER_ERROR_SELECTOR)) {
 		svgDoc.querySelectorAll(SVG_SCRIPT_ELEMENTS_SELECTOR).forEach(element => element.remove());
+		Array.from(svgDoc.querySelectorAll("*")).filter(testEventAnimation).forEach(element => element.remove());
 		const elements = Array.from(svgDoc.querySelectorAll("*"));
 		const linkElements = new Set(elements.filter(element => SVG_LINK_ELEMENT_NAMES.includes(element.localName.toLowerCase())));
 		const linkIds = new Set(Array.from(linkElements).flatMap(element => [element.getAttribute("id"), element.getAttributeNS(XML_NAMESPACE, "id")]).filter(id => id));
@@ -1155,8 +1159,8 @@ function getScriptlessSVGContent(bytes, charset) {
 
 function testLinkAnimation(element, linkElements, linkIds) {
 	if (SVG_ANIMATION_ELEMENT_NAMES.includes(element.localName.toLowerCase())) {
-		const targetReference = (element.getAttribute("href") || element.getAttributeNS(XLINK_NAMESPACE, "href") || "").trim();
-		if (targetReference) {
+		const targetReferences = [element.getAttribute("href"), element.getAttributeNS(XLINK_NAMESPACE, "href")].map(reference => (reference || "").trim()).filter(reference => reference);
+		return linkElements.has(element.parentElement) || targetReferences.some(targetReference => {
 			let targetId = targetReference.substring(1);
 			try {
 				targetId = decodeURIComponent(targetId);
@@ -1165,11 +1169,13 @@ function testLinkAnimation(element, linkElements, linkIds) {
 				// ignored
 			}
 			return !targetReference.startsWith("#") || linkIds.has(targetId) || linkIds.has(targetReference.substring(1));
-		} else {
-			return linkElements.has(element.parentElement);
-		}
+		});
 	}
 	return false;
+}
+
+function testEventAnimation(element) {
+	return SVG_ANIMATION_ELEMENT_NAMES.includes(element.localName.toLowerCase()) && (element.getAttribute(ANIMATION_TARGET_ATTRIBUTE_NAME) || "").trim().toLowerCase().startsWith(EVENT_ATTRIBUTE_NAME_PREFIX);
 }
 
 function testScriptURIs(value, dataURIsRemoved) {

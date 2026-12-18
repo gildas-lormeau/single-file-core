@@ -41,7 +41,7 @@ const LOCAL_SOURCE = "local(";
 const FONT_MAX_LOAD_DELAY = 5000;
 const SCRIPT_EXTENSION = ".js";
 const SVG_EXTENSION = ".svg";
-const EMBEDDED_RESOURCE_KEY_SUFFIX = "-embedded";
+const EMBEDDED_RESOURCE_KEY_SUFFIX = "~embedded";
 const LINK_OWN_ATTRIBUTE_NAMES = ["rel", "type", "href", "media"];
 const CROSS_ORIGIN_ATTRIBUTE_NAME = "crossorigin";
 const SOURCE_TAG_NAME = "SOURCE";
@@ -51,7 +51,7 @@ const IMAGE_ATTRIBUTE_NAMES = ["src", "href", "data", "poster", "background", "x
 const IMAGE_ATTRIBUTE_SELECTOR = "[src], [href], [data], [poster], [background], [srcset], image, feImage";
 const SINGLE_BYTE_ENCODING = "windows-1252";
 const CONTENT_COMPARISON_CHUNK_SIZE = 1024 * 1024;
-const REGEXP_DERIVED_RESOURCE_KEY = /^\d+[#-]/;
+const REGEXP_DERIVED_RESOURCE_KEY = /^\d+[#~]/;
 
 let util;
 
@@ -552,7 +552,7 @@ function getProcessorHelperClass(utilInstance) {
 									} else if (!this.testEmptyResource(content)) {
 										const imageResource = getImageResource(content, indexResource, extension, hash, resources);
 										resourceElement.setAttribute(attributeName, imageResource.urlValue);
-										setEmbeddedResourceType(resourceElement, contentType);
+										setEmbeddedResourceType(resourceElement, contentType, options.blockScripts);
 										removeCrossOriginAttribute(resourceElement);
 										resources.images.set(imageResource.key, { name: imageResource.name, content: imageResource.content, extension, contentType, url: resourceURL });
 									}
