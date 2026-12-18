@@ -194,7 +194,9 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 		const objectFile = files.find(file => file.name == doc.getElementById("object").getAttribute("data"));
 		const imageFile = files.find(file => file.name == doc.getElementById("image").getAttribute("src"));
 		check("an object sharing its file with an image gets a cleaned file", objectFile && objectFile.text, "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"kept\"></rect></svg>");
-		check("control: the image keeps the file as it is", imageFile && imageFile.text, scriptedSVG);
+		// The file of the image is cleaned as well (see `svg-resources.js`): a stored SVG file runs its
+		// scripts when it is opened on its own.
+		check("the image gets a cleaned file too", imageFile && imageFile.text, "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect id=\"kept\"></rect></svg>");
 	}
 }
 
@@ -238,26 +240,25 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 	check("a data: URI is read with its charset", !getURL("charset") || getURL("charset") == "data:," || !decodeDataURI(getURL("charset")).includes("<script"), true);
 	check("a data: URI keeps its fragment", getURL("fragment").endsWith("#view") && decodeDataURI(getURL("fragment").split("#")[0]), SVG);
 	check("an animation finds its link by an escaped id", decodeDataURI(getURL("target")).includes("id=\"set\"") + " " + decodeDataURI(getURL("target")).includes("data:"), "true false");
-	// The <img> keeps its file as it is: an image runs nothing.
-	check("no script is left in the saved page but the one of the image", decodeAll(content).split("run(").length - 1, 1);
+	check("no script is left in the saved page", decodeAll(content).includes("run("), false);
 
 	const archive = await captureArchive(resources, { url: PAGE_URL, content: page, blockScripts: true });
 	const archiveDoc = new globalThis.DOMParser().parseFromString(archive.content, "text/html");
 	const files = getFiles(archive);
 	const embedName = archiveDoc.getElementById("polyglot").getAttribute("src");
 	check("an archive does not point an embed at the file of an image", !embedName || embedName == "data:," || !files.find(file => file.name == embedName).text.includes("run("), true);
-	check("control: the image keeps its file", (files.find(file => file.name == archiveDoc.getElementById("image").getAttribute("src")) || {}).text, polyglot);
-	check("an archive stores no script but the one of the image", files.filter(file => file.text.includes("run(")).length + " " + decodeAll(archive.content).includes("run("), "1 false");
+	check("the file is not kept for the image either", files.find(file => file.name == archiveDoc.getElementById("image").getAttribute("src")), undefined);
+	check("an archive stores no script", files.filter(file => file.text.includes("run(")).length + " " + decodeAll(archive.content).includes("run("), "0 false");
 }
 
 {
 	// Two files with the same bytes and different kinds stay two files in an archive: merging them
 	// would show one of them under the kind of the other.
-	const page = html("<img id=\"image\" src=\"/img/same.svg\"><object id=\"object\" data=\"/doc/same.pdf\"></object>");
-	const resources = { [PAGE_URL]: { body: page }, "https://example.com/img/same.svg": { body: PDF, contentType: "image/svg+xml" }, "https://example.com/doc/same.pdf": { body: PDF, contentType: "application/pdf" } };
+	const page = html("<img id=\"image\" src=\"/img/same.png\"><object id=\"object\" data=\"/doc/same.pdf\"></object>");
+	const resources = { [PAGE_URL]: { body: page }, "https://example.com/img/same.png": { body: PDF, contentType: "image/png" }, "https://example.com/doc/same.pdf": { body: PDF, contentType: "application/pdf" } };
 	const archive = await captureArchive(resources, { url: PAGE_URL, content: page, blockScripts: true });
 	const doc = new globalThis.DOMParser().parseFromString(archive.content, "text/html");
-	check("files of different kinds are not merged", [doc.getElementById("image").getAttribute("src").split(".").pop(), doc.getElementById("object").getAttribute("data").split(".").pop()], ["svg", "pdf"]);
+	check("files of different kinds are not merged", [doc.getElementById("image").getAttribute("src").split(".").pop(), doc.getElementById("object").getAttribute("data").split(".").pop()], ["png", "pdf"]);
 }
 
 {

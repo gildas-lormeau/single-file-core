@@ -92,6 +92,7 @@ import {
 	getDataURIContentType,
 	testEmbeddedElement,
 	getScriptlessEmbeddedDataURI,
+	getScriptlessResourceContent,
 	FRAGMENT_URL_PREFIX,
 	removeIgnoredPreludeRules,
 	getUpdatedResourceContent,
@@ -493,7 +494,7 @@ function getProcessorHelperClass(utilInstance) {
 										if (originURL != resourceURL) {
 											try {
 												resourceURL = originURL;
-												content = (await util.getContent(resourceURL, {
+												let originContent = await util.getContent(resourceURL, {
 													asBinary: true,
 													inline: true,
 													expectedType,
@@ -507,7 +508,11 @@ function getProcessorHelperClass(utilInstance) {
 													acceptHeaders: options.acceptHeaders,
 													networkTimeout: options.networkTimeout,
 													manifestEntries: options.manifestEntries
-												})).data;
+												});
+												if (options.blockScripts) {
+													originContent = await getScriptlessResourceContent(originContent);
+												}
+												content = originContent.data;
 												// eslint-disable-next-line no-unused-vars
 											} catch (error) {
 												// ignored

@@ -24,6 +24,7 @@
 import {
 	RESOURCE_URL_ATTRIBUTE_NAMES,
 	getEmbeddedResourceSelectors,
+	getScriptlessResourceContent,
 	getProcessorHelperClass,
 	cssTree
 } from "./processor-helper.js";
@@ -505,6 +506,9 @@ class BatchRequest {
 			}
 			if (!this.cancelled) {
 				const extension = util.getContentTypeExtension(content.contentType) || util.getFilenameExtension(resourceURL, options.filenameReplacedCharacters, options.filenameReplacementCharacter, options.filenameReplacementCharacters);
+				if (options.blockScripts && asBinary) {
+					content = await getScriptlessResourceContent(content, extension);
+				}
 				resourceRequests.forEach(callbacks => {
 					const duplicateCallbacks = this.duplicates.get(requestKey);
 					const duplicate = duplicateCallbacks && duplicateCallbacks.length > 1 && duplicateCallbacks.includes(callbacks);

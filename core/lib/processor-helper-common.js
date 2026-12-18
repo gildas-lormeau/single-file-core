@@ -174,6 +174,7 @@ export {
 	getDataURIContentType,
 	testEmbeddedElement,
 	getScriptlessEmbeddedContent,
+	getScriptlessResourceContent,
 	getScriptlessEmbeddedDataURI,
 	getProcessorHelperCommonClass,
 	removeIgnoredPreludeRules,
@@ -1109,6 +1110,32 @@ function getScriptlessEmbeddedContent(content, contentType) {
 	} else if (testPDFContent(bytes)) {
 		return { content, contentType: EMBEDDED_PDF_CONTENT_TYPE, extension: EMBEDDED_PDF_EXTENSION };
 	}
+}
+
+async function getScriptlessResourceContent(content, extension) {
+	const { data } = content;
+	if (typeof data == "string") {
+		if (getContentTypeName(getDataURIContentType(data)) == EMBEDDED_SVG_CONTENT_TYPE) {
+			let svgContent;
+			try {
+				svgContent = getScriptlessSVGContent(getDataURIBytes(data), getContentTypeCharset(data.substring(0, data.indexOf(","))));
+				// eslint-disable-next-line no-unused-vars
+			} catch (error) {
+				// ignored
+			}
+			content.data = svgContent ? await toDataURI(svgContent, EMBEDDED_SVG_CONTENT_TYPE) : util.EMPTY_RESOURCE;
+		}
+	} else if (data && extension == EMBEDDED_SVG_EXTENSION) {
+		let svgContent;
+		try {
+			svgContent = getScriptlessSVGContent(data instanceof Uint8Array ? data : new Uint8Array(data), getContentTypeCharset(content.contentType));
+			// eslint-disable-next-line no-unused-vars
+		} catch (error) {
+			// ignored
+		}
+		content.data = svgContent ? new TextEncoder().encode(svgContent) : undefined;
+	}
+	return content;
 }
 
 function getContentTypeCharset(contentType) {
