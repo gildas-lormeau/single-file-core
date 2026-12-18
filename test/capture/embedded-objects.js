@@ -122,7 +122,7 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 		check("an SVG file loses its scripts (" + id + ")", ["<script", "onload", "onclick", "javascript:", "<iframe", "xml-stylesheet", "<meta", "<base", "<link", "<form", "data:text/html", "run()", btoa("run()")].filter(text => svg.toLowerCase().includes(text)), []);
 		check("and keeps the rest (" + id + ")", ["id=\"kept\"", "fill=\"green\"", "id=\"link\"", "https://example.com/", "id=\"datalink\"", "id=\"target\"", "data:image/png;base64,AAAA", "data:image/png;base64,BBBB"].filter(text => !svg.includes(text)), []);
 	}
-	check("control: an SVG file without script is not rewritten", getURL("clean"), SVG_DATA_URI);
+	check("control: an SVG file without script keeps its content", decodeDataURI(getURL("clean")), SVG);
 	check("control: a PDF is not rewritten", getURL("pdf"), PDF_DATA_URI);
 	check("a file of another kind is not embedded", [getURL("xhtml"), getURL("html")].map(url => !url || url == "data:,"), [true, true]);
 	check("an SVG file that cannot be read is not embedded", !getURL("broken") || getURL("broken") == "data:,", true);
@@ -166,7 +166,7 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 	check("an SVG file under another label loses its scripts", ["labelled", "declared", "written"].map(id => getURL(id).split(",")[0] + " " + decodeDataURI(getURL(id)).includes("id=\"kept\"")), Array(3).fill("data:image/svg+xml;base64 true"));
 	check("a PDF under another label is kept as a PDF", getURL("unlabelled"), PDF_DATA_URI);
 	check("a file that is neither is not embedded", !getURL("other") || getURL("other") == "data:,", true);
-	check("a data: URI with a raw % is kept", getURL("percent"), "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100%'></svg>");
+	check("a data: URI with a raw % is kept", decodeDataURI(getURL("percent")), "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100%\"></svg>");
 	check("and loses its scripts", decodeDataURI(getURL("escaped")), "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>");
 	check("no script is left in the saved page", decodeAll(content).includes("run("), false);
 
@@ -198,6 +198,66 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 	}
 }
 
+{
+	// Found by a second review and run in Chrome 159 and Firefox (2026-12-18). The cleaning must read
+	// a file exactly as the browser will, or what it judged clean is not what runs:
+	// - a file holding its own <parsererror> element was taken for a file that cannot be parsed, then
+	//   kept as a PDF for the `%PDF-` in its comment, and an archive pointed the <embed> at the copy of
+	//   an <img> showing the same bytes, stored as an SVG file with its script;
+	// - a data: URI saying `charset=utf-8` over a file declaring `encoding="gbk"` was read with the
+	//   declaration, where the script is text inside a CDATA section, and shown by the browser with
+	//   the charset, where it is a script.
+	// The SVG file is now always written back from the document that was cleaned, never kept as it
+	// was, markup is never taken for a PDF, and files of different kinds are not merged.
+	const polyglot = "<svg xmlns=\"http://www.w3.org/2000/svg\"><!--%PDF-1.4--><parsererror/><rect id=\"kept\"/><script>run()</script></svg>";
+	const encoded = Uint8Array.from([...new globalThis.TextEncoder().encode("<?xml version=\"1.0\" encoding=\"gbk\"?><svg xmlns=\"http://www.w3.org/2000/svg\"><text><![CDATA["), 0xe4, 0xb8, 0xad,
+		...new globalThis.TextEncoder().encode("]]><script>run()</script><x a=\"]]>\"/></text></svg>")]);
+	const page = html(
+		"<img id=\"image\" src=\"/img/q.svg\"><embed id=\"polyglot\" type=\"image/svg+xml\" src=\"/img/p.svg\">" +
+		"<object id=\"charset\" data=\"data:image/svg+xml;charset=utf-8;base64," + btoa(String.fromCharCode(...encoded)) + "\"></object>" +
+		"<object id=\"markup\" type=\"application/pdf\" data=\"/doc/markup.pdf\"></object>" +
+		"<object id=\"fragment\" data=\"" + SVG_DATA_URI + "#view\"></object>" +
+		"<object id=\"target\" data=\"/img/target.svg\"></object>");
+	const resources = {
+		[PAGE_URL]: { body: page },
+		"https://example.com/img/q.svg": { body: polyglot, contentType: "image/svg+xml" },
+		"https://example.com/img/p.svg": { body: polyglot, contentType: "image/svg+xml" },
+		"https://example.com/doc/markup.pdf": { body: "<html><!--%PDF-1.4--><script>run()</script></html>", contentType: "application/pdf" },
+		"https://example.com/img/target.svg": {
+			body: "<svg xmlns=\"http://www.w3.org/2000/svg\"><a id=\"ab\" href=\"https://example.com/\"><text>a</text></a><set id=\"set\" href=\"#a%62\" attributeName=\"href\" to=\"data:text/html,run()\"/></svg>",
+			contentType: "image/svg+xml"
+		}
+	};
+	const content = await capture(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
+	const getURL = id => doc.getElementById(id).getAttribute("data") || doc.getElementById(id).getAttribute("src");
+	check("a file holding a parsererror element is not embedded", !getURL("polyglot") || getURL("polyglot") == "data:,", true);
+	check("markup is not taken for a PDF", !getURL("markup") || getURL("markup") == "data:,", true);
+	check("a data: URI is read with its charset", !getURL("charset") || getURL("charset") == "data:," || !decodeDataURI(getURL("charset")).includes("<script"), true);
+	check("a data: URI keeps its fragment", getURL("fragment").endsWith("#view") && decodeDataURI(getURL("fragment").split("#")[0]), SVG);
+	check("an animation finds its link by an escaped id", decodeDataURI(getURL("target")).includes("id=\"set\"") + " " + decodeDataURI(getURL("target")).includes("data:"), "true false");
+	// The <img> keeps its file as it is: an image runs nothing.
+	check("no script is left in the saved page but the one of the image", decodeAll(content).split("run(").length - 1, 1);
+
+	const archive = await captureArchive(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	const archiveDoc = new globalThis.DOMParser().parseFromString(archive.content, "text/html");
+	const files = getFiles(archive);
+	const embedName = archiveDoc.getElementById("polyglot").getAttribute("src");
+	check("an archive does not point an embed at the file of an image", !embedName || embedName == "data:," || !files.find(file => file.name == embedName).text.includes("run("), true);
+	check("control: the image keeps its file", (files.find(file => file.name == archiveDoc.getElementById("image").getAttribute("src")) || {}).text, polyglot);
+	check("an archive stores no script but the one of the image", files.filter(file => file.text.includes("run(")).length + " " + decodeAll(archive.content).includes("run("), "1 false");
+}
+
+{
+	// Two files with the same bytes and different kinds stay two files in an archive: merging them
+	// would show one of them under the kind of the other.
+	const page = html("<img id=\"image\" src=\"/img/same.svg\"><object id=\"object\" data=\"/doc/same.pdf\"></object>");
+	const resources = { [PAGE_URL]: { body: page }, "https://example.com/img/same.svg": { body: PDF, contentType: "image/svg+xml" }, "https://example.com/doc/same.pdf": { body: PDF, contentType: "application/pdf" } };
+	const archive = await captureArchive(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	const doc = new globalThis.DOMParser().parseFromString(archive.content, "text/html");
+	check("files of different kinds are not merged", [doc.getElementById("image").getAttribute("src").split(".").pop(), doc.getElementById("object").getAttribute("data").split(".").pop()], ["svg", "pdf"]);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
@@ -220,19 +280,24 @@ function getFiles(archive) {
 
 function decodeDataURI(dataURI) {
 	const index = dataURI.indexOf(",");
-	const data = decodeURIComponent(dataURI.substring(index + 1));
-	return dataURI.substring(0, index).endsWith(";base64") ? new TextDecoder().decode(Uint8Array.from(globalThis.atob(data), character => character.charCodeAt(0))) : data;
+	// A `%` that starts no escape sequence is kept, as browsers do.
+	const data = decodeURIComponent(dataURI.substring(index + 1).replace(/%(?![0-9a-f]{2})/gi, "%25"));
+	return /;\s*base64\s*$/i.test(dataURI.substring(0, index)) ? new TextDecoder().decode(Uint8Array.from(globalThis.atob(data), character => character.charCodeAt(0))) : data;
 }
 
-// The page with every data: URI it holds decoded, to look for a text wherever it is stored.
+// The page followed by the decoded content of every data: URI written in an attribute, whatever its
+// parameters, to look for a text wherever it is stored. A URI that cannot be decoded is kept as it
+// is, unescaped, so that a text hidden in it is still found.
 function decodeAll(content) {
-	return content.replace(/data:[a-z/+-]+(?:;base64)?,[^"\s>]*/g, dataURI => {
+	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
+	const dataURIs = Array.from(doc.querySelectorAll("*")).flatMap(element => Array.from(element.attributes).map(attribute => attribute.value.trim())).filter(value => value.toLowerCase().startsWith("data:"));
+	return content + dataURIs.map(dataURI => {
 		try {
-			return decodeDataURI(dataURI.replaceAll("&amp;", "&"));
+			return decodeDataURI(dataURI.split("#")[0]);
 		} catch {
-			return dataURI;
+			return unescape(dataURI);
 		}
-	});
+	}).join("\n");
 }
 
 function getId(element) {

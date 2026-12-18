@@ -413,7 +413,7 @@ function getProcessorHelperClass(utilInstance) {
 				.sort(([indexResource], [otherIndexResource]) => compareResourceKeys(indexResource, otherIndexResource))
 				.forEach(([indexResource, resource]) => {
 					const sameSizeResources = resourcesBySize.get(resource.content.length) || [];
-					const original = sameSizeResources.find(previousResource => testSameContent(previousResource.content, resource.content));
+					const original = sameSizeResources.find(previousResource => previousResource.extension == resource.extension && testSameContent(previousResource.content, resource.content));
 					if (original) {
 						canonicalNames.set(resource.name, original.name);
 						images.delete(indexResource);
@@ -533,9 +533,9 @@ function getProcessorHelperClass(utilInstance) {
 										}
 									}
 									if (options.blockScripts && testEmbeddedElement(resourceElement) && !this.testEmptyResource(content)) {
-										const embeddedContent = getScriptlessEmbeddedContent(content);
+										const embeddedContent = getScriptlessEmbeddedContent(content, contentType);
 										if (embeddedContent) {
-											if (embeddedContent.modified || embeddedContent.extension != extension) {
+											if (embeddedContent.content != content || embeddedContent.extension != extension) {
 												indexResource += EMBEDDED_RESOURCE_KEY_SUFFIX;
 											}
 											({ content, contentType, extension } = embeddedContent);

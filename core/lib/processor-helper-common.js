@@ -103,6 +103,12 @@ const SVG_LINK_ELEMENT_NAMES = ["a", "area"];
 const SVG_ANIMATION_ELEMENT_NAMES = ["animate", "set"];
 const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
 const DATA_URI_PROTOCOL = "data:";
+const DATA_URI_BASE64_SUFFIX = ";base64";
+const DATA_URI_SIGNATURE_MAX_LENGTH = 8192;
+const URL_SCHEME_SEPARATOR = ":";
+const XML_NAMESPACE = "http://www.w3.org/XML/1998/namespace";
+const XML_PARSER_ERROR_SELECTOR = "parsererror";
+const REGEXP_CONTENT_TYPE_CHARSET = /;\s*charset\s*=\s*"?([^";,\s]+)/i;
 const MARKUP_PREFIX_BYTES = [0x00, 0x09, 0x0a, 0x0c, 0x0d, 0x20, 0xef, 0xbb, 0xbf, 0xfe, 0xff];
 const MARKUP_START_BYTE = 0x3c;
 const MARKUP_SIGNATURE_MAX_OFFSET = 1024;
@@ -112,7 +118,6 @@ const PERCENT_BYTE = 0x25;
 const REGEXP_HEX_BYTE = /^[0-9a-f]{2}$/i;
 const REGEXP_URL_REMOVED_CHARACTERS = /[\t\n\r]/g;
 const SCRIPT_URI_SEPARATOR = ";";
-const PROCESSING_INSTRUCTION_NODE_TYPE = 7;
 const REGEXP_BASE64_DATA_URI = /;\s*base64\s*$/i;
 const REGEXP_WHITE_SPACE = /\s/g;
 const EMBEDDED_DATA_URI_PREFIXES = EMBEDDED_CONTENT_TYPES.map(contentType => "data:" + contentType);
@@ -1059,44 +1064,53 @@ async function processEmbeddedDataURIs(doc) {
 }
 
 async function getScriptlessEmbeddedDataURI(dataURI) {
-	let embeddedContent;
+	const hashIndex = dataURI.indexOf("#");
+	const hash = hashIndex == -1 ? "" : dataURI.substring(hashIndex);
+	const content = (hashIndex == -1 ? dataURI : dataURI.substring(0, hashIndex)).replace(REGEXP_URL_REMOVED_CHARACTERS, "");
+	const dataIndex = content.indexOf(",");
+	const mediaType = content.substring(0, dataIndex);
 	try {
-		embeddedContent = getScriptlessEmbeddedContent(getDataURIBytes(dataURI));
+		const signatureBytes = getDataURIBytes(content, DATA_URI_SIGNATURE_MAX_LENGTH);
+		if (testMarkupContent(signatureBytes)) {
+			const svgContent = getScriptlessSVGContent(getDataURIBytes(content), getContentTypeCharset(mediaType));
+			if (svgContent) {
+				return await toDataURI(svgContent, EMBEDDED_SVG_CONTENT_TYPE) + hash;
+			}
+		} else if (testPDFContent(signatureBytes)) {
+			if (getContentTypeName(getDataURIContentType(content)) == EMBEDDED_PDF_CONTENT_TYPE) {
+				return dataURI;
+			} else {
+				return DATA_URI_PREFIX + EMBEDDED_PDF_CONTENT_TYPE + (REGEXP_BASE64_DATA_URI.test(mediaType) ? DATA_URI_BASE64_SUFFIX : "") + content.substring(dataIndex) + hash;
+			}
+		}
 		// eslint-disable-next-line no-unused-vars
 	} catch (error) {
 		// ignored
 	}
-	if (embeddedContent) {
-		if (embeddedContent.modified || getContentTypeName(getDataURIContentType(dataURI)) != embeddedContent.contentType) {
-			return toDataURI(embeddedContent.content, embeddedContent.contentType);
-		} else {
-			return dataURI;
-		}
-	}
 	return util.EMPTY_RESOURCE;
 }
 
-function getScriptlessEmbeddedContent(content) {
+function getScriptlessEmbeddedContent(content, contentType) {
 	const bytes = content instanceof Uint8Array ? content : new Uint8Array(content);
-	let svgContent;
 	if (testMarkupContent(bytes)) {
+		let svgContent;
 		try {
-			svgContent = getScriptlessSVGContent(bytes);
+			svgContent = getScriptlessSVGContent(bytes, getContentTypeCharset(contentType));
 			// eslint-disable-next-line no-unused-vars
 		} catch (error) {
 			// ignored
 		}
-	}
-	if (svgContent) {
-		return {
-			content: svgContent.modified ? new TextEncoder().encode(svgContent.content) : content,
-			contentType: EMBEDDED_SVG_CONTENT_TYPE,
-			extension: EMBEDDED_SVG_EXTENSION,
-			modified: svgContent.modified
-		};
+		if (svgContent) {
+			return { content: new TextEncoder().encode(svgContent), contentType: EMBEDDED_SVG_CONTENT_TYPE, extension: EMBEDDED_SVG_EXTENSION };
+		}
 	} else if (testPDFContent(bytes)) {
-		return { content, contentType: EMBEDDED_PDF_CONTENT_TYPE, extension: EMBEDDED_PDF_EXTENSION, modified: false };
+		return { content, contentType: EMBEDDED_PDF_CONTENT_TYPE, extension: EMBEDDED_PDF_EXTENSION };
 	}
+}
+
+function getContentTypeCharset(contentType) {
+	const match = (contentType || "").match(REGEXP_CONTENT_TYPE_CHARSET);
+	return match ? match[1] : "";
 }
 
 function testMarkupContent(bytes) {
@@ -1118,62 +1132,78 @@ function testPDFContent(bytes) {
 	return false;
 }
 
-function getScriptlessSVGContent(bytes) {
-	const svgDoc = util.parseSVGContent(decodeSVGContent(bytes));
+function getScriptlessSVGContent(bytes, charset) {
+	const svgDoc = util.parseXMLContent(decodeSVGContent(bytes, charset));
 	const rootElement = svgDoc.documentElement;
-	if (rootElement && rootElement.localName == "svg" && rootElement.namespaceURI == SVG_NAMESPACE) {
-		let modified = Array.from(svgDoc.childNodes).some(node => node.nodeType == PROCESSING_INSTRUCTION_NODE_TYPE);
-		svgDoc.querySelectorAll(SVG_SCRIPT_ELEMENTS_SELECTOR).forEach(element => {
-			element.remove();
-			modified = true;
-		});
+	if (rootElement && rootElement.localName == "svg" && rootElement.namespaceURI == SVG_NAMESPACE && !svgDoc.querySelector(XML_PARSER_ERROR_SELECTOR)) {
+		svgDoc.querySelectorAll(SVG_SCRIPT_ELEMENTS_SELECTOR).forEach(element => element.remove());
 		const elements = Array.from(svgDoc.querySelectorAll("*"));
-		const linkElements = elements.filter(element => SVG_LINK_ELEMENT_NAMES.includes(element.localName.toLowerCase()));
+		const linkElements = new Set(elements.filter(element => SVG_LINK_ELEMENT_NAMES.includes(element.localName.toLowerCase())));
+		const linkIds = new Set(Array.from(linkElements).flatMap(element => [element.getAttribute("id"), element.getAttributeNS(XML_NAMESPACE, "id")]).filter(id => id));
 		elements.forEach(element => {
-			const dataURIsRemoved = linkElements.includes(element) || testLinkAnimation(element, linkElements);
+			const dataURIsRemoved = linkElements.has(element) || testLinkAnimation(element, linkElements, linkIds);
 			Array.from(element.attributes).forEach(attribute => {
 				const localName = attribute.localName || attribute.name;
 				if (localName.toLowerCase().startsWith(EVENT_ATTRIBUTE_NAME_PREFIX) || testScriptURIs(attribute.value, dataURIsRemoved)) {
 					element.removeAttributeNS(attribute.namespaceURI, localName);
-					modified = true;
 				}
 			});
 		});
-		return { content: rootElement.outerHTML, modified };
+		return rootElement.outerHTML;
 	}
 }
 
-function testLinkAnimation(element, linkElements) {
+function testLinkAnimation(element, linkElements, linkIds) {
 	if (SVG_ANIMATION_ELEMENT_NAMES.includes(element.localName.toLowerCase())) {
-		const targetReference = element.getAttribute("href") || element.getAttributeNS(XLINK_NAMESPACE, "href");
+		const targetReference = (element.getAttribute("href") || element.getAttributeNS(XLINK_NAMESPACE, "href") || "").trim();
 		if (targetReference) {
-			const targetId = targetReference.trim().substring(1);
-			return !targetReference.trim().startsWith("#") || linkElements.some(linkElement => linkElement.getAttribute("id") == targetId);
+			let targetId = targetReference.substring(1);
+			try {
+				targetId = decodeURIComponent(targetId);
+				// eslint-disable-next-line no-unused-vars
+			} catch (error) {
+				// ignored
+			}
+			return !targetReference.startsWith("#") || linkIds.has(targetId) || linkIds.has(targetReference.substring(1));
 		} else {
-			return linkElements.includes(element.parentElement);
+			return linkElements.has(element.parentElement);
 		}
 	}
 	return false;
 }
 
 function testScriptURIs(value, dataURIsRemoved) {
-	return value.split(SCRIPT_URI_SEPARATOR).some(url => {
-		try {
-			const protocol = new URL(url.trim()).protocol;
-			return protocol == JAVASCRIPT_URI_PROTOCOL || (dataURIsRemoved && protocol == DATA_URI_PROTOCOL);
-		} catch {
-			return false;
+	return value.includes(URL_SCHEME_SEPARATOR) && value.split(SCRIPT_URI_SEPARATOR).some(url => {
+		if (url.includes(URL_SCHEME_SEPARATOR)) {
+			try {
+				const protocol = new URL(url.trim()).protocol;
+				return protocol == JAVASCRIPT_URI_PROTOCOL || (dataURIsRemoved && protocol == DATA_URI_PROTOCOL);
+				// eslint-disable-next-line no-unused-vars
+			} catch (error) {
+				// ignored
+			}
 		}
+		return false;
 	});
 }
 
-function getDataURIBytes(dataURI) {
+function getDataURIBytes(dataURI, maxLength) {
 	const hashIndex = dataURI.indexOf("#");
 	const content = (hashIndex == -1 ? dataURI : dataURI.substring(0, hashIndex)).replace(REGEXP_URL_REMOVED_CHARACTERS, "");
 	const dataIndex = content.indexOf(",");
-	const bytes = getPercentDecodedBytes(new TextEncoder().encode(content.substring(dataIndex + 1)));
+	const data = maxLength ? content.substring(dataIndex + 1, dataIndex + 1 + maxLength) : content.substring(dataIndex + 1);
+	const bytes = getPercentDecodedBytes(new TextEncoder().encode(data));
 	if (REGEXP_BASE64_DATA_URI.test(content.substring(0, dataIndex))) {
-		return Uint8Array.from(atob(new TextDecoder().decode(bytes).replace(REGEXP_WHITE_SPACE, "")), character => character.charCodeAt(0));
+		let base64Data = new TextDecoder().decode(bytes).replace(REGEXP_WHITE_SPACE, "");
+		if (maxLength) {
+			base64Data = base64Data.substring(0, base64Data.length - base64Data.length % 4);
+		}
+		const binaryData = atob(base64Data);
+		const decodedBytes = new Uint8Array(binaryData.length);
+		for (let index = 0; index < binaryData.length; index++) {
+			decodedBytes[index] = binaryData.charCodeAt(index);
+		}
+		return decodedBytes;
 	} else {
 		return bytes;
 	}
@@ -1856,12 +1886,14 @@ function getURLFragmentIds(value) {
 	return Array.from(value.matchAll(REGEXP_URL_FRAGMENT)).map(match => match[1]);
 }
 
-function decodeSVGContent(bytes) {
+function decodeSVGContent(bytes, contentTypeCharset) {
 	let charset;
 	if (bytes[0] == 0xfe && bytes[1] == 0xff) {
 		charset = "utf-16be";
 	} else if (bytes[0] == 0xff && bytes[1] == 0xfe) {
 		charset = "utf-16le";
+	} else if (contentTypeCharset) {
+		charset = contentTypeCharset;
 	} else {
 		const match = String.fromCharCode(...bytes.subarray(0, XML_DECLARATION_MAX_LENGTH)).match(REGEXP_XML_ENCODING);
 		charset = match && match[1];
