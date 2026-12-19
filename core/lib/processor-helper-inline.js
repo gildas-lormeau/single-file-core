@@ -157,11 +157,16 @@ function getProcessorHelperClass(utilInstance) {
 				}
 				if (stylesheet && stylesheet.children) {
 					this.replacePseudoClassDefined(stylesheet);
+					const sourceContent = element.textContent;
+					let generatedContent;
 					options.inlineStylesheets.forEach(({ content, styleElement }, index) => {
-						if (content === element.textContent) {
+						if (content === sourceContent) {
+							if (generatedContent === undefined) {
+								generatedContent = this.generateStylesheetContent(stylesheet, options);
+							}
 							options.inlineStylesheets.set(index, {
 								styleElement,
-								content: this.generateStylesheetContent(stylesheet, options)
+								content: generatedContent
 							});
 						}
 					});
