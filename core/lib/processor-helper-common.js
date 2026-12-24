@@ -86,6 +86,7 @@ const RULE_NAMES_ENDING_IMPORTS = ["media", "supports", "font-face", "keyframes"
 const SELECTOR_SUPPORTS_PREFIX = "selector(";
 const SELECTOR_SUPPORTS_SUFFIX = ")";
 const FRAGMENT_URL_PREFIX = "#";
+const IMAGE_SET_FUNCTION_NAMES = ["image-set", "-webkit-image-set"];
 const DEFINED_PSEUDO_CLASS_NAME = "defined";
 const DEFINED_PSEUDO_CLASS_REPLACEMENT = ":not([data-single-file-undefined])";
 const RESOURCE_URL_SELECTOR_ATTRIBUTE_NAME = "data-sf-url-selector";
@@ -624,6 +625,7 @@ class ProcessorHelperCommon {
 
 	resolveStylesheetURLs(stylesheet, baseURI, workStylesheet, stylesheetReferrer, stylesheetReferrers) {
 		recoverFontFaceSources(stylesheet);
+		replaceImageSetStrings(stylesheet);
 		const urls = getUrlFunctions(stylesheet);
 		const workDocument = workStylesheet.ownerDocument;
 		if (urls.length && workDocument && workDocument.head) {
@@ -1318,6 +1320,21 @@ function removeFontFaceRules(cssRules) {
 
 function getUrlFunctions(declarationList) {
 	return cssTree.findAll(declarationList, node => node.type == "Url");
+}
+
+function replaceImageSetStrings(stylesheet) {
+	cssTree.walk(stylesheet, {
+		visit: "Function",
+		enter(functionNode) {
+			if (IMAGE_SET_FUNCTION_NAMES.includes(decodeName(functionNode.name))) {
+				functionNode.children.forEach(node => {
+					if (node.type == "String") {
+						node.type = "Url";
+					}
+				});
+			}
+		}
+	});
 }
 
 function forEachFontFaceRule(cssRules, callback) {
