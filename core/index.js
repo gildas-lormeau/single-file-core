@@ -2242,11 +2242,15 @@ class Processor {
 			element.removeAttribute(util.SCRIPT_CHARSET_ATTRIBUTE_NAME);
 			if (!this.options.blockScripts) {
 				element.textContent = "";
-				try {
-					resourceURL = util.resolveURL(scriptSrc, this.baseURI);
-					// eslint-disable-next-line no-unused-vars
-				} catch (error) {
-					// ignored
+				if (scriptSrc.trim()) {
+					try {
+						resourceURL = util.resolveURL(scriptSrc, this.baseURI);
+						// eslint-disable-next-line no-unused-vars
+					} catch (error) {
+						// ignored
+					}
+				} else {
+					element.setAttribute("src", "");
 				}
 				if (testValidURL(resourceURL)) {
 					element.removeAttribute("src");
