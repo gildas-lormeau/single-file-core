@@ -642,7 +642,7 @@ class ProcessorHelperCommon {
 				if (!testIgnoredPath(resourceURL)) {
 					if (!resourceURL || testValidPath(resourceURL)) {
 						let resolvedURL;
-						if (!originalResourceURL.startsWith("#")) {
+						if (originalResourceURL.trim() && !originalResourceURL.startsWith("#")) {
 							try {
 								resolvedURL = util.resolveURL(resourceURL, baseURI);
 								// eslint-disable-next-line no-unused-vars
