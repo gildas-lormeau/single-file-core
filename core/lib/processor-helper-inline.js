@@ -294,11 +294,13 @@ function getProcessorHelperClass(utilInstance) {
 					let resourceURL = normalizeURL(urlNode.value);
 					if (!testIgnoredPath(resourceURL) && testValidPath(resourceURL)) {
 						urlNode.value = util.EMPTY_RESOURCE;
-						try {
-							resourceURL = util.resolveURL(resourceURL, baseURI);
-							// eslint-disable-next-line no-unused-vars
-						} catch (error) {
-							// ignored
+						if (resourceURL.trim()) {
+							try {
+								resourceURL = util.resolveURL(resourceURL, baseURI);
+								// eslint-disable-next-line no-unused-vars
+							} catch (error) {
+								// ignored
+							}
 						}
 						if (testValidURL(resourceURL) && !importedStyleSheets.has(resourceURL)) {
 							options.inline = true;
@@ -477,11 +479,13 @@ function getProcessorHelperClass(utilInstance) {
 						if (!testIgnoredPath(resourceURL)) {
 							this.setAttributeEmpty(resourceElement, attributeName, expectedType);
 							if (testValidPath(resourceURL)) {
-								try {
-									resourceURL = util.resolveURL(resourceURL, baseURI);
-									// eslint-disable-next-line no-unused-vars
-								} catch (error) {
-									// ignored
+								if (resourceURL.trim()) {
+									try {
+										resourceURL = util.resolveURL(resourceURL, baseURI);
+										// eslint-disable-next-line no-unused-vars
+									} catch (error) {
+										// ignored
+									}
 								}
 								if (testValidURL(resourceURL)) {
 									const declaredContentType = ["OBJECT", "EMBED"].includes(resourceElement.tagName.toUpperCase()) ? resourceElement.getAttribute("type") : "";

@@ -247,11 +247,13 @@ function getProcessorHelperClass(utilInstance) {
 					let resourceURL = normalizeURL(urlNode.value);
 					if (!testIgnoredPath(resourceURL) && testValidPath(resourceURL)) {
 						urlNode.value = util.EMPTY_RESOURCE;
-						try {
-							resourceURL = util.resolveURL(resourceURL, baseURI);
-							// eslint-disable-next-line no-unused-vars
-						} catch (error) {
-							// ignored
+						if (resourceURL.trim()) {
+							try {
+								resourceURL = util.resolveURL(resourceURL, baseURI);
+								// eslint-disable-next-line no-unused-vars
+							} catch (error) {
+								// ignored
+							}
 						}
 						if (testValidURL(resourceURL) && !importedStyleSheets.has(resourceURL)) {
 							const mediaQueryListNode = cssTree.find(node, node => node.type == "MediaQueryList");
@@ -492,11 +494,13 @@ function getProcessorHelperClass(utilInstance) {
 							this.setAttributeEmpty(resourceElement, attributeName, expectedType);
 							if (testValidPath(resourceURL)) {
 								if (!generatedDataURI) {
-									try {
-										resourceURL = util.resolveURL(resourceURL, baseURI);
-										// eslint-disable-next-line no-unused-vars
-									} catch (error) {
-										// ignored
+									if (resourceURL.trim()) {
+										try {
+											resourceURL = util.resolveURL(resourceURL, baseURI);
+											// eslint-disable-next-line no-unused-vars
+										} catch (error) {
+											// ignored
+										}
 									}
 								}
 								if (testValidURL(resourceURL) || generatedDataURI) {

@@ -281,11 +281,13 @@ class ProcessorHelperCommon {
 			if (testValidPath(resourceURL) && !testIgnoredPath(resourceURL)) {
 				resourceElement.setAttribute(attributeName, util.EMPTY_RESOURCE);
 				if (!options.blockImages) {
-					try {
-						resourceURL = util.resolveURL(resourceURL, baseURI);
-						// eslint-disable-next-line no-unused-vars
-					} catch (error) {
-						// ignored
+					if (resourceURL.trim()) {
+						try {
+							resourceURL = util.resolveURL(resourceURL, baseURI);
+							// eslint-disable-next-line no-unused-vars
+						} catch (error) {
+							// ignored
+						}
 					}
 					if (testValidURL(resourceURL)) {
 						const hashMatch = originalResourceURL.match(REGEXP_URL_HASH);
