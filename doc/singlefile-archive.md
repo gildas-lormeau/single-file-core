@@ -1464,8 +1464,8 @@ archives:
   names its own images and fonts the same way, `url(fonts/2.woff2)`.
 - A frame is named by its page, `frames/<n>/index.html`, in the `src` of an `iframe` or
   a `frame`, or in the `data` of an `object`. The entries of the frame are relative to
-  `frames/<n>/`, and its own frames are under `frames/<n>/frames/<m>/`. The numbers start
-  at 0 in each page and carry no meaning.
+  `frames/<n>/`, and its own frames are under `frames/<n>/frames/<m>/`. Each page
+  has its own numbers, which can have gaps and carry no meaning.
 - No reference starts with `./` or `/`, climbs with `..`, or needs percent-encoding, since
   every name is ASCII (§5.8). A writer that uses other names MUST percent-encode in the
   reference what a URL does not allow. A reader that resolves references SHOULD compare the
@@ -1483,8 +1483,10 @@ the directory of the entry being rewritten, in the text of the `index.html` and
 `stylesheet_<n>.css` entries, and replaces it where a URL can begin: after white space, a
 quote, `(`, `,`, the `;` of a character reference or the `=` of an attribute. A longer
 address that ends with the name, `https://example.com/my-images/1.png`, is left alone. It
-does not rewrite scripts. A name that stands by itself in the visible text of the page is
-still replaced, a defect that a reader parsing the page does not have. An archive with
+does not rewrite scripts. A name that stands by itself in the visible text of the page would
+be replaced too, so the reference writer leaves out the names the page already holds: a page
+that mentions `images/1.png` has no entry of that name. Archives written up to core 1.34.1
+can have one, and a reader that parses the page does not have this defect. An archive with
 percent-encoded, `./` or `..` references needs a bootstrap that resolves them.
 
 A page opened on `file:` can show its frames in documents that have an origin of their own

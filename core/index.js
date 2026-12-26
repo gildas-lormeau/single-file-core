@@ -28,6 +28,7 @@ import {
 	getProcessorHelperClass,
 	cssTree
 } from "./processor-helper.js";
+import { getReservedResourceNames, isReservedResourceIndex } from "./lib/resource-names.js";
 
 const DEBUG = false;
 
@@ -469,6 +470,9 @@ class BatchRequest {
 		const [resourceURL, asBinary, expectedType, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy, charset] = JSON.parse(requestKey);
 		const resourceRequests = this.requests.get(requestKey);
 		try {
+			while (isReservedResourceIndex(this.indexResource, options.reservedResourceNames)) {
+				this.indexResource = this.indexResource + 1;
+			}
 			const currentIndexResource = this.indexResource;
 			this.indexResource = this.indexResource + 1;
 			const release = await acquireHostSlot(this.hostSlots, resourceURL, maxParallelRequests);
@@ -680,6 +684,9 @@ class Processor {
 				manifestEntries: this.options.manifestEntries
 			});
 			pageContent = content.data || "";
+		}
+		if (this.options.compressContent) {
+			this.options.reservedResourceNames = getReservedResourceNames(pageContent, this.options.shadowRoots);
 		}
 		this.doc = util.parseDocContent(pageContent, this.baseURI);
 		util.fixInvalidNesting(this.doc, true, { recreateOnly: true });

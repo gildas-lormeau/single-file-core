@@ -86,6 +86,7 @@ import {
 	getSVGFragment,
 	getSVGDocument
 } from "./processor-helper-common.js";
+import { getAvailableResourceName } from "./resource-names.js";
 
 export {
 	getProcessorHelperClass,
@@ -147,7 +148,7 @@ function getProcessorHelperClass(utilInstance) {
 					const linkElement = doc.createElement("link");
 					linkElement.setAttribute("rel", "stylesheet");
 					linkElement.setAttribute("type", "text/css");
-					const name = "stylesheet_" + resources.stylesheets.size + ".css";
+					const name = getAvailableResourceName("stylesheet_", resources.stylesheets.size, options.reservedResourceNames) + ".css";
 					linkElement.setAttribute("href", name);
 					sharedStylesheetIndexes.add(resources.stylesheets.size);
 					resources.stylesheets.set(resources.stylesheets.size, { name, stylesheet });
@@ -160,7 +161,7 @@ function getProcessorHelperClass(utilInstance) {
 					if (isEmptyStylesheet(stylesheetInfo.stylesheet) && !key.importDeclaresLayer) {
 						removeImportRule(key.importParent, key.importNode);
 					} else {
-						const name = "stylesheet_" + resources.stylesheets.size + ".css";
+						const name = getAvailableResourceName("stylesheet_", resources.stylesheets.size, options.reservedResourceNames) + ".css";
 						if (!isDataURL(stylesheetInfo.url) && options.saveOriginalURLs) {
 							key.urlNode.type = "Url";
 							key.urlNode.value = "-sf-url-original(" + JSON.stringify(stylesheetInfo.url) + ") " + name;
@@ -174,7 +175,7 @@ function getProcessorHelperClass(utilInstance) {
 					if (isEmptyStylesheet(stylesheetInfo.stylesheet)) {
 						linkElement.remove();
 					} else {
-						const name = "stylesheet_" + resources.stylesheets.size + ".css";
+						const name = getAvailableResourceName("stylesheet_", resources.stylesheets.size, options.reservedResourceNames) + ".css";
 						linkElement.setAttribute("href", name);
 						resources.stylesheets.set(resources.stylesheets.size, { name, stylesheet: stylesheetInfo.stylesheet, url: stylesheetInfo.url });
 					}
@@ -335,7 +336,7 @@ function getProcessorHelperClass(utilInstance) {
 		}
 
 		async processFrame(frameElement, pageData, options, resources, frameWindowId, frameData) {
-			const name = "frames/" + resources.frames.size + "/";
+			const name = getAvailableResourceName("frames/", resources.frames.size, options.reservedResourceNames) + "/";
 			let sandbox = "allow-popups allow-top-navigation-by-user-activation allow-scripts";
 			if (pageData.content.match(NOSCRIPT_TAG_FOUND) || pageData.content.match(CANVAS_TAG_FOUND) || pageData.content.match(SCRIPT_TAG_FOUND) || options.saveRawPage) {
 				sandbox += " allow-modals allow-downloads allow-pointer-lock";
