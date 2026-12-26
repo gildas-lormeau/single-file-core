@@ -1867,9 +1867,13 @@ alongside it.
   size, and enforce a limit on the expansion ratio; the archive can be crafted like
   any other ZIP file.
 - **The archived page is untrusted web content**, and the HTML face contains a script.
-  Software that displays either MUST do so in a sandboxed context, and MUST NOT run
-  the bootstrap in a privileged one. The format's own display path replaces the
-  document with the extracted page, which is not an isolation boundary by itself.
+  Software that displays either MUST NOT let their code run with its own privileges, and
+  MUST NOT run the bootstrap in a privileged context. A sandboxed context is the surest
+  way; a policy that blocks every script is another. The format's own display path replaces
+  the document with the extracted page, which is not an isolation boundary by itself.
+  Isolation SHOULD NOT change the page: its links can still be opened, its title is shown,
+  and it keeps its rendering mode. An `iframe` with a `srcdoc` attribute is always in
+  no-quirks mode, so a page without a doctype changes its appearance there.
 - **A password protects entry contents only** (§5.6). Entry names, sizes and dates
   stay readable in the central directory, and while the reference writer's names carry
   no information about the resources (§5.8), another writer's may state their
@@ -2213,6 +2217,7 @@ predicts.
 | December 2026 | §7.4 states the ZIP features a reader must support and a writer may use, §7.1 how `indexFilename` is resolved, and §5.7 the inclusive zip64 thresholds, with the zip64 fields of an entry separated from the zip64 end record. The document is no longer a draft |
 | December 2026 | Core 1.34.1: the reference extractor no longer refuses a recovered region because of its checksum alone. The entries are checked one by one, as in a direct read, so a damaged resource does not prevent the page from opening from the disk either (§4.5, §7.4) |
 | December 2026 | Core 1.34.1: the reference writer applies `maxAppendedDataLength` to archives without the recovery payload too, by suppressing the terminator and the end tags when they exceed it (§5.2) |
+| December 2026 | §7.3 states what isolating the displayed page has to achieve, instead of requiring a sandboxed context, and asks that it does not alter the page. A reader built from this document displayed the page in a sandboxed `iframe`, where its links were dead and a page without a doctype changed its appearance |
 | December 2026 | §7.1 excludes the entries stored under `frames/<n>/` from the choice of the page: one damaged byte in the name of the root manifest made a reader present a frame as the page. §5.9 describes the references between entries and the encoding of the text entries, which were left unsaid, and §4.5 no longer contradicts itself on the checksum of the payload. Found by a writer and a reader built separately from this document alone, the reader opening every archive of the writer |
 
 This document was itself revised in August 2026, against core 1.5.108, after several
