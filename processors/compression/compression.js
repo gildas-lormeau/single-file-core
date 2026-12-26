@@ -98,6 +98,7 @@ const PDF_ENTRY_FILENAME = "page.pdf";
 const PRESCAN_WINDOW_LENGTH = 1024;
 const PNG_TEXT_CHUNK_HEADER_LENGTH = 12;
 const PNG_LENGTH_PADDING_LENGTH = 1;
+const PNG_MARKUP_TERMINATOR = "\"'-->";
 const PNG_ZIP_CHUNK_TYPE_KEYWORD = new Uint8Array([0x74, 0x45, 0x58, 0x74, 0x5a, 0x49, 0x50, 0]);
 const MAX_HIDDEN_PNG_CHUNK_LENGTH = 0x2D000000;
 const WRAPPER_PATTERN_WINDOW_LENGTH = 12;
@@ -581,8 +582,8 @@ function getStartHTMLArray(pageData, options, lastModDate, startTag = "") {
 	}
 	const doctype = options.embeddedImage ? "" : pageData.doctype;
 	const charset = options.extractDataFromPage ? "windows-1252" : "utf-8";
-	const tagTerminator = options.embeddedImage ? ">" : "";
-	const documentStart = tagTerminator + "<html data-sfz><meta charset=" + charset + ">";
+	const markupTerminator = options.embeddedImage ? PNG_MARKUP_TERMINATOR : "";
+	const documentStart = markupTerminator + "<html data-sfz><meta charset=" + charset + ">";
 	const startOffset = options.embeddedImage ?
 		PNG_SIGNATURE_LENGTH + PNG_IHDR_LENGTH + PNG_TEXT_CHUNK_HEADER_LENGTH : 0;
 	let html = bom + doctype + documentStart;

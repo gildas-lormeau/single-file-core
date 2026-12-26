@@ -504,10 +504,10 @@ function randomPng(seed) {
 	return bytes;
 }
 
-// the checksum of the chunk carrying the start tag begins the wrapper's content: for seeds 246
-// and 308 it starts with ">", which closes a comment wrapper the moment the parser reaches it,
-// and seed 245 is a control whose checksum does not
-for (const seed of [245, 246, 308]) {
+// the checksum of the chunk carrying the start tag begins the wrapper's content: for seeds 210
+// and 400 it starts with ">", which closes a comment wrapper the moment the parser reaches it,
+// and seed 209 is a control whose checksum does not
+for (const seed of [209, 210, 400]) {
 	const options = makeOptions({ embeddedImage: randomPng(seed) });
 	const pageData = makePageData(seed, 2 * 1024);
 	const { bytes } = await runProcess(pageData, options);
@@ -518,7 +518,7 @@ for (const seed of [245, 246, 308]) {
 // comment is unusable; which rung is usable is still the payload's to say, and these payloads
 // terminate the rung immediately below. Taking it on trust put the image data, the chunk framing
 // and the whole ZIP region outside the wrapper, 19KB of it, read by the parser as markup
-for (const seed of [246, 308]) {
+for (const seed of [210, 400]) {
 	const embeddedImage = randomPng(seed);
 	embeddedImage.set(new TextEncoder().encode("</script>"), 100);
 	const options = makeOptions({ embeddedImage });
@@ -532,8 +532,8 @@ for (const seed of [246, 308]) {
 // the control for the pair above: the same seeds, the same step, a payload that leaves the rung
 // below usable — the writer must still take it rather than skip past it
 {
-	const options = makeOptions({ embeddedImage: randomPng(246) });
-	const { bytes } = await runProcess(makePageData(246, 2 * 1024), options);
+	const options = makeOptions({ embeddedImage: randomPng(210) });
+	const { bytes } = await runProcess(makePageData(210, 2 * 1024), options);
 	check("the step off the comment rung takes a usable rung", decodeText(bytes).includes("<script type=sfz-data>"), true);
 }
 
@@ -626,14 +626,14 @@ function readAppendedData(bytes) {
 
 {
 	// the IHDR checksum and the length of the first tEXt chunk are outside any wrapper: a "<" in them
-	// followed by a letter, "!", "/" or "?" opens a construct that swallows the root element start tag
-	// and its data-sfz marker, unless a ">" stands in between
+	// can open a tag, an attribute value between quotes or a comment that swallows the root element
+	// start tag, its data-sfz marker and the charset. The two quotes, then "-->", close all of them
 	const embeddedImage = new Uint8Array(8 + 25 + 512 + 12);
 	embeddedImage.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 	embeddedImage.fill(0x41, 33, 33 + 512);
 	const pageData = makePageData(16, 4 * 1024);
 	const { bytes } = await runProcess(pageData, makeOptions({ embeddedImage }));
-	check("the png face closes a stray tag before the root element", decodeText(bytes.subarray(33 + 8, 33 + 28)), "PNG\0><html data-sfz>");
+	check("the png face closes any stray markup before the root element", decodeText(bytes.subarray(33 + 8, 33 + 32)), "PNG\0\"'--><html data-sfz>");
 	const { bytes: bytesWithoutImage } = await runProcess(pageData, makeOptions());
 	check("no stray character without the png face", decodeText(bytesWithoutImage).startsWith("<!DOCTYPE html><html data-sfz>"), true);
 }

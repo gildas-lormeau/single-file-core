@@ -1,6 +1,6 @@
 # The SingleFile archive format
 
-**Status: draft.** This document specifies the SingleFile archive, the polyglot file
+This document specifies the SingleFile archive, the polyglot file
 format produced by [SingleFile](https://github.com/gildas-lormeau/SingleFile) when it
 saves a page as a ZIP archive. It is written against the reference implementation,
 [single-file-core](https://github.com/gildas-lormeau/single-file-core)
@@ -372,7 +372,7 @@ face adds, then the regions the PNG face adds.
 | `pdf-document` | PDF | PDF face | The raw PDF bytes. With the HTML face, wrapped together with `pdf-local-header` in a wrapper tag pair inside `html-prologue`, placed so `%PDF-` starts at offset 1024 or lower — the range PDF readers search for the header, which is what lets a PDF document start after other bytes at all (§4.3). Without the HTML face and without the PNG face, the file simply *starts* with the PDF document, as prepended data the ZIP face tolerates; `page.pdf` is then not an archive entry at all — no local header, no central record. |
 | `pdf-central-record` | ZIP | PDF face with HTML | The central-directory record for `page.pdf`, injected *before* the writer's own central directory. The start of the central directory is the one place a record can be added without moving any offset the writer already committed, and it makes `page.pdf` the first entry ZIP tools list (§6). |
 | `png-signature · IHDR` | PNG | PNG face | The 8-byte PNG signature and the `IHDR` chunk declaring the source image's dimensions — the first 33 bytes of the file. |
-| `tEXt "PNG"` | PNG | PNG face with HTML | The 12 header bytes of the first `tEXt` chunk: the 4-byte big-endian length, the type, the keyword and its NUL separator. Its data is a `>` character (§4.4) and `html-prologue` (with the PDF face, the embedded PDF document rides inside it too), ending with the wrapper start tag. |
+| `tEXt "PNG"` | PNG | PNG face with HTML | The 12 header bytes of the first `tEXt` chunk: the 4-byte big-endian length, the type, the keyword and its NUL separator. Its data is the sequence `"'-->` (§4.4) and `html-prologue` (with the PDF face, the embedded PDF document rides inside it too), ending with the wrapper start tag. |
 | `tEXt "PDF"` | PNG | PNG + PDF faces without HTML | The 12 header bytes (length, type, keyword, NUL separator) of a `tEXt` chunk whose data is the raw PDF document. Written only when the PNG and PDF faces combine without HTML — with the HTML face the PDF rides inside `tEXt "PNG"` instead — and placed right after `IHDR` so `%PDF-` stays within the header scan window (§4.3). |
 | `pixel-data chunks` | PNG | PNG face | Every chunk of the source image between `IHDR` and `IEND`, ancillary chunks included, copied unmodified. The reference writer takes `IHDR` as the 25 bytes after the signature and `IEND` as the last 12 bytes of the source, so a source image with bytes after `IEND` is not supported. With the HTML face the chunks sit inside the wrapper so the HTML parser skips them. |
 | `tEXt "ZIP"` | PNG | PNG face | The 12 header bytes (length, type, keyword, NUL separator) of the archive's own `tEXt` chunk — the second one when the HTML face or the PDF face put a chunk ahead of it, the only one otherwise. Its declared length covers everything from there up to but not including the trailing chunk CRC, as a PNG chunk length always does, so the PNG decoder skips the archive — and, with the HTML face, the bootstrap and the appended data — as the data of one chunk. With the HTML face, the wrapper opened at the end of `tEXt "PNG"` closes immediately after these bytes: its content is the first chunk's CRC, the pixel-data chunks and this chunk's own header, and the prologue resumes as markup directly after the close tag. |
@@ -459,17 +459,17 @@ path the plain variant's error message describes.
 
 ### 4.2 The ZIP reader
 
-The ZIP face is read from the end. A reader locates the End Of Central Directory
-record by scanning backward from end-of-file, and how far back it scans is the one
-reader property the format cannot assume (§1.3, *appended data*). Everything the
-writer emits after the record — wrapper close tag, extra-data, end tags, PNG tail —
-fits the appended-data budget of §5.2, and the reference writer sizes that budget to
-the narrowest scan measured in §8.1, so the record stays reachable for every reader
-listed there. Accepting *undeclared* bytes
-in that window is itself a customary tolerance (§1.1): the ZIP specification
-documents the comment, not trailing junk. From the EOCD
-the reader jumps to the central directory and reads only what it references;
-central-directory-driven reading is a requirement of the format (§1.2, §7).
+The ZIP face is read from the end. A reader locates the End Of Central Directory record
+by scanning backward from end-of-file, and how far back it scans is the one reader
+property the format cannot assume (§1.3, *appended data*). What follows the record —
+wrapper close tag, extra-data, end tags, PNG tail — is kept by the reference writer
+within the appended-data budget of §5.2, which it sizes to the narrowest scan measured
+in §8.1, so the record stays reachable for every reader listed there. That budget is a
+writer's setting, not a limit of the format: a reader can meet a longer run. Accepting
+*undeclared* bytes in that window is itself a customary tolerance (§1.1): the ZIP
+specification documents the comment, not trailing junk. From the EOCD the reader jumps
+to the central directory and reads only what it references; central-directory-driven
+reading is a requirement of the format (§1.2, §7).
 
 Two properties keep ordinary ZIP tools comfortable:
 
@@ -586,8 +586,8 @@ After the signature, a decoder walks chunks — length, type, data, CRC — and 
 ancillary chunks it does not use. The face hides all foreign bytes inside two `tEXt`
 chunks (ancillary by construction, their type starting lowercase):
 
-- **`tEXt` with keyword `PNG`** carries a `>` character, then the head of the HTML
-  prologue, through `<body hidden>` — and, in the all-faces variant, the embedded PDF
+- **`tEXt` with keyword `PNG`** carries the sequence `"'-->`, then the head of the
+  HTML prologue, through `<body hidden>` — and, in the all-faces variant, the embedded PDF
   document inside it — ending with the wrapper start tag. The rest of the prologue, the messages and
   the optional text body, comes later, inside the second chunk.
 - **`tEXt` with keyword `ZIP`** declares a length that covers everything from its
@@ -595,17 +595,24 @@ chunks (ancillary by construction, their type starting lowercase):
   ZIP region and the appended data. The decoder hops over all of it as the data of
   one chunk.
 
-The `>` protects the root element. The bytes ahead of it, from the signature to the
-first chunk's keyword, are outside any wrapper, and the parser reads them as markup. Two
-fields among them hold arbitrary values: the `IHDR` checksum and the length of the first
-chunk. A `<` there followed by a letter, `!`, `/` or `?` opens a tag or a comment that
-runs to the next `>`, which without this rule is the one closing `<html data-sfz>`: the
-page still opens, but its root element loses its attributes. The length alone can end in
-`<`, right before the `t` of `tEXt`, once in 256 archives. With the HTML face, a writer
-MUST therefore emit a `>` as the first byte of the `tEXt "PNG"` chunk's text. It closes
-such a construct, and is one more character of hidden text otherwise (§4.1). Changing the
-length instead does not cover the `IHDR` checksum, which belongs to the source image. A
-reader MUST NOT rely on the character being there, since earlier files do not have it.
+The sequence `"'-->` protects the root element. The bytes ahead of it, from the signature
+to the first chunk's keyword, are outside any wrapper, and the parser reads them as
+markup. Some of them hold arbitrary values: the image's dimensions, the `IHDR` checksum
+and the length of the first chunk. A `<` there followed by a letter, `!`, `/` or `?` opens
+a tag or a comment, which then swallows `<html data-sfz>` and, when an attribute value or
+a comment is left open, the charset declaration and `<body hidden>` too. The length alone
+can end in `<`, right before the `t` of `tEXt`, once in 256 archives. With the HTML face,
+a writer MUST therefore start the text of the `tEXt "PNG"` chunk with these five bytes,
+`22 27 2D 2D 3E`. The two quotes close an attribute value of either kind, `-->` closes a
+comment, and its `>` closes a tag. When nothing is open they are five more characters of
+hidden text (§4.1). What they do not close is an element whose content is raw text, and
+the bytes ahead of them can only spell the name of one in an image more than a billion
+pixels wide or high, or with a first chunk of more than 150 MB.
+
+A shorter sequence is not enough: `>` alone stays inside an attribute value or a comment.
+Changing the length instead does not cover the `IHDR` checksum, which belongs to the
+source image. A reader MUST NOT rely on the sequence being there, since earlier files do
+not have it.
 
 The `tEXt "ZIP"` chunk carries text the PNG standard does not strictly permit: a
 `tEXt` text string is Latin-1 text, and its payload contains NUL bytes — 78 in the
@@ -775,12 +782,13 @@ region, which always ends at the EOCD's last byte and declares a zero-length com
 recovered region: there a non-empty archive comment puts bytes after the record. Zip64
 does not — its records precede the EOCD, which stays last.
 
-Under zip64 (§5.7) both of those EOCD fields are the `0xFFFFFFFF` sentinel, and the
-zip64 end of central directory record carries the real values. Take them from there,
-using the same `eocdPosition` arithmetic against that record's own position — the
-zip64 locator states an absolute offset in the original file, so it needs the shift
-this formula produces and cannot be used to find it. A reader that instead uses the
-sentinels arithmetically gets a shift in the billions, with no diagnostic.
+When the archive has a zip64 end of central directory record (§5.7), those EOCD fields
+can be the `0xFFFFFFFF` sentinel, and the zip64 end of central directory record carries
+the real values. Take them from there, using the same `eocdPosition` arithmetic against
+that record's own position — the zip64 locator states an absolute offset in the original
+file, so it needs the shift this formula produces and cannot be used to find it. A
+reader that instead uses the sentinels arithmetically gets a shift in the billions, with
+no diagnostic.
 
 Which leaves the record itself to be located without the offset that normally points at
 it. Scan backward from the locator for the `PK\x06\x06` signature and confirm each
@@ -1151,7 +1159,8 @@ renders the same.
 
 Relocation moves the element rather than copying it, but it is not a move at constant
 size, and wherever there is an element to move it costs bytes. The appended placement
-emits the wrapper terminator, the element and the end tags, the element plus 17; the
+emits the wrapper terminator, the element and the end tags, which is the element plus 17
+bytes behind a comment and without the PNG face, the case this paragraph counts; the
 relocated placement emits none of those and reserves room ahead of the archive instead,
 `Math.ceil(length * 1.01) + 32` bytes in the reference writer, where *length* is the
 element with its tags. The net is that reservation less the element and less the 17
@@ -1168,13 +1177,14 @@ appended run drops those 17 bytes and nothing else.
 The two cases a writer meets differ by an order of magnitude, and the budget is what
 separates them. A relocation forced by `preventAppendedData` acts on whatever element
 exists, which on a small archive is small: the file grows by 16 bytes on a 2848-byte ZIP
-region, by 35 bytes on a 1.3 MB one. These are net costs, not the size of the element. A relocation the budget triggers cannot be cheap, because it happens
-only once the element no longer fits: at the default 16361 that means an element past
-16344 bytes, and 185 bytes measured on a 12.7 MB region is near the least it can cost.
-It keeps rising from there, since a relocated element sits in the prologue and no comment
-ceiling bounds it — at the ratio above, a 40 MB archive carries roughly 57 KB of element
-and costs roughly 590 bytes. A writer sizing a file should compute the cost from the
-element it produced rather than quote any of these figures.
+region, by 35 bytes on a 1.3 MB one. These are net costs, not the size of the element. A
+relocation the budget triggers cannot be cheap, because it happens only once the element
+no longer fits: at the default 16361 that means an element past 16344 bytes behind a
+comment and without the PNG face, and 185 bytes measured on a 12.7 MB region is near the
+least it can cost. It keeps rising from there, since a relocated element sits in the
+prologue and no comment ceiling bounds it — at the ratio above, a 40 MB archive carries
+roughly 57 KB of element and costs roughly 590 bytes. A writer sizing a file should
+compute the cost from the element it produced rather than quote any of these figures.
 
 ### 5.3 Offset bookkeeping
 
@@ -1338,24 +1348,31 @@ ZIP tool can verify.
 
 ### 5.7 zip64
 
-The archive uses the zip64 end of central directory structures whenever the ordinary
-records cannot express it: a central directory starting beyond 4 GiB (the prefix counts
-toward the offset, §5.3), a directory 4 GiB or longer, or 65535 entries or more. A
-single entry of 4 GiB or more also produces zip64 extra fields, in that entry's local
-and central headers, without any zip64 end of central directory record. The reference
-writer never requests zip64 explicitly, so it appears only when reached, and given how
-large that is, effectively never in a saved page.
+Two zip64 mechanisms are independent, and a reader MUST test for each on its own.
 
-When it is reached, the EOCD record carries the sentinel values `0xFFFF` and
-`0xFFFFFFFF`, preceded by a zip64 end of central directory record and its locator.
-The sentinels are not selective: the writer saturates the entry counts, the directory
-size and the directory offset together once zip64 is emitted, whichever one of them
-overflowed. The `page.pdf` record injection then applies its accounting to the zip64
-record instead — entry counts and directory size there, and
-the locator's pointer moved by the record's length — while leaving each saturated
-field at its sentinel. A writer MUST NOT let the injection push a 16-bit or 32-bit
-field to its sentinel value without emitting the corresponding zip64 record: a count
-of `0xFFFF` sends readers looking for a zip64 record that does not exist.
+- **The end of the archive.** The zip64 end of central directory record and its locator are
+  used whenever a value does not fit the ordinary record: a central directory at offset
+  `0xFFFFFFFF` or beyond (the prefix counts toward the offset, §5.3), a directory of
+  `0xFFFFFFFF` bytes or more, or `0xFFFF` entries or more. The thresholds are inclusive,
+  since these values are the sentinels.
+- **One entry.** An entry whose size, compressed size or local header offset is
+  `0xFFFFFFFF` or more carries the value in a zip64 extra field. That does not by itself
+  call for a zip64 end record: an entry of 4 GiB that compresses well can leave the
+  directory below the threshold.
+
+The reference writer never requests zip64 explicitly, so it appears only when reached,
+and given how large that is, effectively never in a saved page.
+
+When the end of the archive reaches it, the EOCD record carries the sentinel values
+`0xFFFF` and `0xFFFFFFFF`, preceded by a zip64 end of central directory record and its
+locator. The sentinels are not selective: the writer saturates the entry counts, the
+directory size and the directory offset together once zip64 is emitted, whichever one of
+them overflowed. The `page.pdf` record injection then applies its accounting to the
+zip64 record instead — entry counts and directory size there, and the locator's pointer
+moved by the record's length — while leaving each saturated field at its sentinel. A
+writer MUST NOT let the injection push a 16-bit or 32-bit field to its sentinel value
+without emitting the corresponding zip64 record: a count of `0xFFFF` sends readers
+looking for a zip64 record that does not exist.
 
 `test/sfz-harness/zip64.js` covers this: the sentinels stay, the counts and the
 directory size land in the zip64 record, its directory offset points at the injected
@@ -1441,7 +1458,7 @@ pages can stop at the first row; the files it produces are accepted by every rea
 
 1. **PNG head.** With the PNG face, copy the signature and `IHDR` from the source
    image unchanged. With the HTML face, choose the wrapper for the pixel-data payload
-   (§5.1) and emit the `tEXt "PNG"` chunk: its 12 header bytes, a `>` (§4.4), the
+   (§5.1) and emit the `tEXt "PNG"` chunk: its 12 header bytes, `"'-->` (§4.4), the
    head of the prologue through `<body hidden>` as built in steps 2 and 3, the wrapper start tag,
    and the chunk CRC. Without the HTML face but with the PDF face, emit the
    `tEXt "PDF"` chunk holding the PDF document here instead, so its header falls
@@ -1477,8 +1494,8 @@ pages can stop at the first row; the files it produces are accepted by every rea
    section requires nothing about the doctype there. A writer MAY drop it, as the
    reference writer does, or keep it — but a kept one is content like any other, and
    both windows are measured from the start of the *file*, which under this face begins
-   46 bytes before the HTML does: the signature, `IHDR`, the chunk length, type,
-   keyword and NUL separator, and the `>` of §4.4. That is 46 bytes less room
+   50 bytes before the HTML does: the signature, `IHDR`, the chunk length, type,
+   keyword and NUL separator, and the five bytes of §4.4. That is 50 bytes less room
    than the arithmetic above suggests.
 
    Then the head elements (the
@@ -1495,7 +1512,9 @@ pages can stop at the first row; the files it produces are accepted by every rea
    Whatever a writer puts in the prologue, closing every element it opens before the
    wrapper start tag is good practice but not a requirement: the extractor addresses
    the ZIP region by identifier (§4.5), so an element left open only makes the archive
-   a descendant of it, and the lookup resolves the same way.
+   a descendant of it, and the lookup resolves the same way. A comment, or an element whose
+   content is raw text such as `<style>` or `<title>`, is the exception and MUST be closed:
+   left open, it takes the wrapper start tag as text and the region has no node.
 3. **Embedded PDF.** With the PDF face and the HTML face, the prologue is *split*
    around the PDF, which MUST come early enough for `%PDF-` to start at offset 1024
    or lower (§4.3). Only what a parser needs first precedes it — the doctype, the
@@ -1527,8 +1546,8 @@ pages can stop at the first row; the files it produces are accepted by every rea
    and a 38-byte local header, so it needs the tighter bound below and the comment
    needs one too. A writer MUST cap them itself, keeping
    everything before the local file header inside the remaining budget of roughly 930
-   bytes (about 900 with the PNG face, whose signature, `IHDR`, first chunk header and `>`
-   take the first 46 bytes of the same window while its variant drops the 15-byte
+   bytes (about 900 with the PNG face, whose signature, `IHDR`, first chunk header and
+   `"'-->` take the first 50 bytes of the same window while its variant drops the 15-byte
    doctype in exchange), shortening, dropping or relocating that content instead of emitting a
    header outside the window. A writer that places nothing of unbounded length before
    the PDF block satisfies the rule by construction and needs no check at all.
@@ -1626,23 +1645,22 @@ never leave the two disagreeing, and the rebuilt archive simply has no `page.pdf
 entry.
 
 Within one build the process is deterministic: given the entries' bytes, the
-modification date and the archive time, every pass produces the same bytes from the
-same inputs, retries included, which is what the termination arguments above rely on.
-Across builds it is not, for two reasons. `manifest.json` records when the archive was
-made (§7.1), so two builds of one page at two moments differ in that entry and in the
-entry sizes around it. And an encrypted archive never repeats: the ZIP writer draws a
-fresh random salt for every AES entry, as the WinZip AES format requires, and a fresh
-random header for every ZipCrypto one, so two builds with a password differ in every
-entry even with the clock frozen. A writer that retries MUST pin the archive time
-across the passes of one build rather than read the clock again on each; reusing the
-entries' bytes across passes, which this section already allows, is what keeps an
-encrypted build's payload stable too, since fresh ciphertext moves the newline bytes
-the payload counts. The reference writer reads the clock once, inside the callback
-that emits the entries, which runs once per build; every retry reuses the entries that
-callback produced. Two builds of one page still read the clock twice, so its own
-determinism test freezes it, and the same test checks that two builds with a password
-differ. A consumer MUST NOT treat the byte identity of two archives of the same page
-as meaningful.
+modification date and the archive time, every pass produces the same bytes from the same
+inputs, retries included, which is what the termination arguments above rely on. Across
+builds it is not, for two reasons. `manifest.json` records when the archive was made
+(§7.1), so two builds of one page at two moments differ in that entry and in the entry
+sizes around it. And an encrypted archive never repeats: the ZIP writer draws a fresh
+random salt for every AES entry, as the WinZip AES format requires, so two builds with a
+password differ in every entry even with the clock frozen. A writer that retries MUST
+pin the archive time across the passes of one build rather than read the clock again on
+each; reusing the entries' bytes across passes, which this section already allows, is
+what keeps an encrypted build's payload stable too, since fresh ciphertext moves the
+newline bytes the payload counts. The reference writer reads the clock once, inside the
+callback that emits the entries, which runs once per build; every retry reuses the
+entries that callback produced. Two builds of one page still read the clock twice, so
+its own determinism test freezes it, and the same test checks that two builds with a
+password differ. A consumer MUST NOT treat the byte identity of two archives of the same
+page as meaningful.
 
 ## 7. Consuming SingleFile archives safely
 
@@ -1695,8 +1713,16 @@ handles every variant of §2 without knowing which one it has.
      only authoritative answer, so a writer that departs from
      the reference layout SHOULD emit the manifest even though a reader MUST NOT
      require it. The step fails, and the reader goes to the next one, when that manifest is
-     not valid JSON, has no `indexFilename`, or names an entry that does not exist or lies
-     outside the archive's root. A deeper manifest is never tried in its place.
+     not valid JSON, fails its integrity check, has no `indexFilename` that is a non-empty
+     string, or names no entry. A deeper manifest is never tried in its place.
+
+     `indexFilename` is a relative path with `/` separators. A reader joins it to the
+     manifest's directory, resolves the `.` and `..` segments, and compares the result with
+     the decoded entry names exactly: no URL decoding, no case folding, no Unicode
+     normalization. A path that starts with `/`, or that leaves the top level of the ZIP
+     file, names no entry. That top level is the limit, not the root directory a writer may
+     have created.
+
   2. Otherwise the `index.html` entry at the smallest directory depth.
 
   **Ties.** If several `manifest.json` entries tie at the smallest depth in step 1, or
@@ -1795,12 +1821,21 @@ only if it affects the bytes the page is built from:
 | The appended run exceeds the 65535-byte ceiling (§5.2) | Not a reader's problem: if the EOCD record was found, the archive is readable. Readers MAY warn |
 | A `tEXt` chunk CRC does not match, or a chunk holds bytes PNG does not permit (§4.4) | Irrelevant to extraction; a reader of the archive MAY ignore both |
 | `page.pdf` is present but its data does not begin with `%PDF-` | Not an error. The entry is data like any other |
-| `index.html` is present without `manifest.json` | **MUST** still extract (§7.1) |
+| `index.html` is present without a usable `manifest.json` | **MUST** still extract, when §7.1 leads to one page and that page is intact. A manifest that fails its integrity check is reported and treated as absent |
 | More than one candidate for the ZIP region: wrapper rung elements whose `id` is `sfz-data` and comments starting with those characters, counted together (§4.5) | **MUST NOT** extract any of them. A conforming writer emits one candidate (§5.1), so a second is a payload that escaped its wrapper, most often a nested archive written by a writer that emitted a face bare. Each can extract cleanly and check out, and the checksums say nothing about which one the file was built around. A reader only sees the second candidate by enumerating, which is why the locate step of §4.5 collects every candidate before choosing. An element with that `id` that is not a wrapper rung is not a candidate |
 | The recovered region (universal mode) disagrees with the same bytes read directly, in the EOCD's two comment-length bytes only | Expected, not an error. A recovered region always declares a zero-length comment (§4.5), so it differs here from any archive written in the declared form (§4.2). Compare the two only up to those bytes |
 | The recovered region (universal mode) disagrees with the same bytes read directly, anywhere else | The file is not well-formed, whichever side is at fault, and a reader that has both MUST NOT silently merge them or pick per entry. Prefer the direct read — it is the writer's own output, where the recovered region is a reconstruction of it — and surface the disagreement rather than displaying either as intact |
 
-Anything the format does not constrain, a reader MUST NOT reject: entries may carry any
+A conforming reader of the ZIP face MUST support this profile: a single-disk archive,
+entries STOREd or deflated, both zip64 mechanisms (§5.7), and the AES scheme of §4.2 when it
+accepts a password. A writer MUST NOT use anything else, another compression method
+included. A reader MAY support more. It SHOULD tell three failures apart: a feature it does
+not support, a limit of its own such as those of §7.3, and a file that is not valid. A
+reader that only has the bytes is not required to parse the HTML face, and one whose
+recovery from the page text fails can still read the bytes.
+
+Within that profile, anything the format does not constrain, a reader MUST NOT reject:
+entries may carry any
 extra fields, timestamps or data descriptors a ZIP writer would ordinarily emit. The few
 this document does constrain — the `0x9901` field of an encrypted entry (§4.2), the
 zip64 records (§5.7), the name-encoding flag (§5.8) — say how an entry is read, not
@@ -1815,7 +1850,8 @@ before core 1.5.108 carry an `<sfz-extra-data>` element too, but their ZIP regio
 Nothing in the file states which one.
 
 A reader recognizes such a file by an `<sfz-extra-data>` element with no candidate for
-the ZIP region (§4.5). A damaged file can look the same. In both cases the reader MUST
+the ZIP region (§4.5). It checks first that there is only one such element, and refuses
+the recovery otherwise. A damaged file can look the same. In both cases the reader MUST
 NOT decode the payload with the rules of §4.5 and §5.5, and MUST NOT guess the region
 from its position. Two ways to the page remain:
 
@@ -1938,13 +1974,14 @@ The layout is the *universal* row of the byte map (§3).
 
 These numbers are one capture, not a contract. Everything from the bootstrap onward
 moves whenever the inlined ZIP library changes size, so treat the table as an
-illustration of the shape and not as values to compare a file against. What *is* fixed
-is the set of relations between the rows — the doctype opening the file with the root
-element start tag immediately after it, the charset declaration immediately after that
-and the comment immediately after that, the identifier's twelve bytes ahead of the
-region, the EOCD's directory offset being an absolute file position, and the entry
-order. Those are checked by `test/sfz-harness/byte-map.js`, which builds an equivalent
-specimen without a network.
+illustration of the shape and not as values to compare a file against. What is stable
+for the reference writer, on this variant and behind a comment wrapper, is the set of
+relations between the rows — the doctype opening the file with the root element start
+tag immediately after it, the charset declaration immediately after that and the comment
+immediately after that, the identifier's twelve bytes ahead of the region, the EOCD's
+directory offset being an absolute file position, and the entry order. Those are checked
+by `test/sfz-harness/byte-map.js`, which builds an equivalent specimen without a
+network.
 
 | Offset | Bytes | Region |
 |---|---|---|
@@ -2092,8 +2129,9 @@ predicts.
 | September 2026 | §5.8 states UTF-8 names and comments as this format's own requirement. The rule had been attributed to ZIP, which permits the legacy code page with the flag clear; read with the sentence forbidding the flag on a legacy-encoded name, that left a code page 437 writer no valid choice |
 | October 2026 | Core 1.6.22: the universal-mode extractor puts the recovered region back at its file position behind a zero-filled prefix, instead of relying on the ZIP library's prepended-data compensation (§4.5). zip.js 2.22.0 decides that compensation on the first central record, which is `page.pdf` in the PDF-with-HTML variants, so core 1.6.21 could not extract those archives from the page text |
 | December 2026 | The universal-mode extractor counts elements and comments together and refuses two candidates of any kind (§4.5, §7.4). An element used to win over a comment, so a nested archive in an element could displace the file's own in a comment and pass every check |
-| December 2026 | The PNG face puts a `>` ahead of the root element start tag (§4.4). A `<` in the `IHDR` checksum or in the length of the first `tEXt` chunk could open a tag that swallowed `<html data-sfz>`, and the page lost its marker. Found by comparing the reference writer with a second one built from this document alone, which had the same defect |
+| December 2026 | The PNG face puts `"'-->` ahead of the root element start tag (§4.4). A `<` in the `IHDR` checksum or in the length of the first `tEXt` chunk could open a tag that swallowed `<html data-sfz>`, and the page lost its marker. Found by comparing the reference writer with a second one built from this document alone, which had the same defect. The author of that second writer then showed that `>` alone, the first correction, stays inside an attribute value |
 | December 2026 | The reference extractor verifies the CRC-32 of the entries: a damaged page is refused, a damaged resource is reported (§7.4). It opens archives whose appended data exceeds 65535 bytes, refuses a second `<sfz-extra-data>` element, and checks the declared length before allocating (§4.5). §7.1 states how to choose between several end records and what to do with an unusable manifest, and §4.2 the encoding of the password. Most of these gaps were found by a second reader built from this document alone |
+| December 2026 | §7.4 states the ZIP features a reader must support and a writer may use, §7.1 how `indexFilename` is resolved, and §5.7 the inclusive zip64 thresholds, with the zip64 fields of an entry separated from the zip64 end record. The document is no longer a draft |
 
 This document was itself revised in August 2026, against core 1.5.108, after several
 independent reviews. One of them was a reader built from this specification alone, with
