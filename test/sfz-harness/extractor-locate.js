@@ -7,10 +7,11 @@
 // stores points where it does in the file. It is compared byte for byte with the file from the
 // first local header the region holds, or the error the extractor threw is.
 //
-// Six layouts: the comment rung alone, an element rung alone, and each with a second candidate
-// appended -- a duplicate of the same kind, which §7.4 says MUST be refused, a candidate of the
-// other kind, which the tie-break settles in favour of the element, and an element bearing the
-// identifier that is not a wrapper rung, which is never a candidate.
+// Eight layouts: the comment rung alone, an element rung alone, and each with a second node bearing
+// the identifier appended -- a candidate of the same kind or of the other kind, which §7.4 says MUST
+// be refused, and an element that is not a wrapper rung, which is never a candidate. The mixed pair
+// used to be settled in favour of the element, so a nested archive in an element displaced the
+// file's own archive in a comment and passed every check.
 //
 // Then the PDF face, whose hand-built page.pdf record comes first in the central directory and
 // whose local header lies outside the region. zip.js 2.22.0 decides on that first record whether
@@ -142,8 +143,10 @@ for (const [label, { bytes, text }, appended, expected] of [
 	["comment rung", comment, "", "region"],
 	["comment rung, a second comment appended", comment, "<!--sfz-data-->", "refused"],
 	["comment rung, a non-rung element with the identifier appended", comment, "<div id=sfz-data></div>", "region"],
+	["comment rung, a rung element appended", comment, "<script type=sfz-data id=sfz-data></script>", "refused"],
 	["element rung", element, "", "region"],
-	["element rung, a comment appended: the element wins", element, "<!--sfz-data-->", "region"],
+	["element rung, a comment appended", element, "<!--sfz-data-->", "refused"],
+	["element rung, a non-rung element with the identifier appended", element, "<div id=sfz-data></div>", "region"],
 	["element rung, a second rung element appended", element, "<script type=sfz-data id=sfz-data></script>", "refused"]
 ]) {
 	const result = await locate(text + appended);

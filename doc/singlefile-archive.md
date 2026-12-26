@@ -5,7 +5,7 @@ format produced by [SingleFile](https://github.com/gildas-lormeau/SingleFile) wh
 saves a page as a ZIP archive. It is written against the reference implementation,
 [single-file-core](https://github.com/gildas-lormeau/single-file-core)
 (`processors/compression/`), and its byte-level statements have been verified on
-generated specimen files. The last format change it records is the one of core 1.6.22
+generated specimen files. The last change it records dates from December 2026
 (§8.5). A measurement holds for the build it was made on, which §8 names. Files written
 before core 1.5.108 differ in universal mode, and §7.5 says how to read them.
 
@@ -191,16 +191,17 @@ Notes on composition:
   produces a self-extracting file; the browser extension exposes it as the
   "self-extracting ZIP (universal)" file format.
 - **The extra-data payload is what separates the two self-extracting types in
-  practice.** A plain file has no way of its own to reach its bytes from a `file:`
-  URL: the bootstrap has no payload to rebuild the archive from and does not attempt
-  a self-read there (§4.1), so it goes to its error message. Opening one from disk
-  needs cooperating software that reads the file and hands it to the bootstrap — the
-  SingleFile extension does this once granted file access ("Allow access to file
-  URLs" in Chrome, Edge and Brave; "Disable Local File Restrictions" in Safari). Over
-  HTTP the plain file is self-sufficient, fetching its own URL. A
-  universal file instead carries the extra-data payload (§3.1, §5.5), so the bootstrap can
-  rebuild the archive from the parsed page text with no access to the raw bytes. Such a
-  file opens from disk in any browser, with no setting and no assistance.
+  practice.** A plain file opened from a `file:` URL depends on the browser letting
+  the page read its own bytes (§4.1). Firefox does by default. Chromium and WebKit
+  refuse, and since the bootstrap has no payload to rebuild the archive from, it goes to
+  its error message. Opening the file there needs a browser setting ("Disable Local File
+  Restrictions" in Safari) or cooperating software that reads the file and hands it to
+  the bootstrap, as the SingleFile extension does once granted file access ("Allow
+  access to file URLs" in Chrome, Edge and Brave). Over HTTP the plain file is
+  self-sufficient, fetching its own URL. A universal file instead carries the extra-data
+  payload (§3.1, §5.5), so the bootstrap can rebuild the archive from the parsed page
+  text with no access to the raw bytes. Such a file opens from disk in any browser, with
+  no setting and no assistance.
 - **All four faces at once is a supported combination**: the PDF document rides
   inside the HTML head, which itself rides inside the PNG's first `tEXt` chunk
   (the all-four-faces row of the byte map).
@@ -250,8 +251,8 @@ they are out of reach. Taking the three in turn:
   (`includeBOM`), where nothing depends on the declared charset.
 - A **user override** is the one no software can prevent, and the rarest.
 
-On `file:` URLs the bootstrap goes straight to page-text extraction, since it attempts
-no raw read there (§4.1) — but there is also no transport layer, so the first of the
+On `file:` URLs, Chromium and WebKit refuse the raw read by default (§4.1), so page-text
+extraction is what runs there. There is also no transport layer, so the first of the
 three cannot arise on the very path that depends on the charset most.
 
 The failure is safe rather than silent, which is why the precondition is worth stating
@@ -425,19 +426,19 @@ the page comes up blank rather than showing raw bytes, with or without scripting
 
 The bootstrap script runs at parse time and proceeds in three stages:
 
-1. **Acquire the archive bytes.** On `file:` URLs it goes straight to page-text
-   extraction (§4.5): whether a `file:` page may read its own bytes varies by
-   browser and configuration (§2), so the bootstrap uses the rung that depends on
-   neither. On other protocols it requests its own URL, aborting at the response
-   headers: when the server advertises `Accept-Ranges: bytes` it switches to HTTP
-   range reading, fetching only the central directory and the entries it needs (a
+1. **Acquire the archive bytes.** It requests its own URL whatever the protocol, aborting
+   at the response headers: when the server advertises `Accept-Ranges: bytes` it switches
+   to HTTP range reading, fetching only the central directory and the entries it needs (a
    large archive displays without downloading the ZIP region in full); otherwise it
    downloads the whole file. When the header probe fails it falls back to page-text
-   extraction; so does a failure of the full download itself, past the probe, which
-   is why the probe leaves the document in place. A failure inside range reading,
-   past the probe, is not caught the same way: it goes to the error message. Only
-   when every applicable rung fails does the error
-   message appear, with recovery instructions that differ by variant (§2).
+   extraction (§4.5). That is the usual case on `file:` URLs in Chromium and WebKit,
+   which by default do not let a `file:` page read its own bytes. Firefox does, and so do
+   the other two once configured for it: the raw read then runs, and even a plain file
+   opens (§2). A failure of the full download itself, past the probe, falls back the same
+   way, which is why the probe leaves the document in place. A failure inside range
+   reading, past the probe, does not: it goes to the error message. Only when every
+   applicable rung fails does the error message appear, with recovery instructions that
+   differ by variant (§2).
 2. **Extract.** The embedded ZIP reader reads the archive through the ZIP lens
    (§4.2) and rebuilds the page: text entries are decoded, binary entries become
    in-memory URLs, and references between entries are rewritten deepest-first.
@@ -624,15 +625,14 @@ It works in three steps:
 
 1. **Locate.** The extractor finds the `<sfz-extra-data>` element for the payload, and
    the ZIP region's node by its identifier `sfz-data` (§1.3). It enumerates rather than
-   picks: every element whose `id` is the identifier and whose local name is one of
-   §5.1's wrapper rungs (`script`, `style`, `noframes`, `noembed`, `iframe`, `xmp`,
-   `svg`, `plaintext`), and, only when there is none, every comment in the document
-   whose data starts with those characters. An element bearing the identifier that is
-   not a rung is not a candidate, since the `id` is then something else in the page,
-   and the comments are consulted only when no rung element carries it; that is the
-   tie-break §7.4 refers to. Exactly one candidate is the region. More than one is an
-   ambiguity the extractor MUST refuse (§7.4), and the reference extractor fails to
-   the error message on it. The two placements (§3.1) need no
+   picks. The candidates are every element whose `id` is the identifier and whose local
+   name is one of §5.1's wrapper rungs (`script`, `style`, `noframes`, `noembed`,
+   `iframe`, `xmp`, `svg`, `plaintext`), and every comment in the document whose data
+   starts with those characters. An element bearing the identifier that is not a rung is
+   not a candidate, since the `id` is then something else in the page. Exactly one
+   candidate is the region. More than one, of the same kind or not, is an ambiguity the
+   extractor MUST refuse (§7.4), and the reference extractor fails to the error message
+   on it. The two placements (§3.1) need no
    telling apart, and neither the region's position in the tree nor its depth carries
    meaning — a document that moved the node before extraction resolves the same way,
    which matters because the reference extractor relocates `meta` and `style` elements
@@ -951,10 +951,9 @@ with (§4.5): an element rung takes it as an `id` attribute — `<script type=sf
 id=sfz-data>`, `<noframes id=sfz-data>` — and the comment rung as the first characters of
 its data, `<!--sfz-data`. The wrappers hiding the PDF and PNG faces MUST NOT carry it:
 those payloads are found by byte structure, and a second node bearing the identifier
-would either shadow the archive or make the extractor refuse the file (§4.5). For the
-same reason no other comment in the document may begin with those characters, the
-implementation-defined comment of §3.1 included: when the archive is in a comment too,
-the extractor finds two candidates and MUST refuse both.
+makes the extractor refuse the file (§4.5). For the same reason no other comment in the
+document may begin with those characters, the implementation-defined comment of §3.1
+included.
 
 The reference writer walks the ladder from the top and takes the first rung the payload
 does not defeat. The test it applies is the format's, and is the same for every payload;
@@ -993,11 +992,9 @@ what differs is how far the ladder goes:
   the writer MUST omit the face and emit the archive without it. It MUST NOT write the
   payload bare. Bare renders acceptably — the blank-page backstop of §4.1 keeps it
   invisible — but the payload's markup joins the document, and a payload that is itself
-  a SingleFile archive then contributes an `sfz-data` node beside the file's own. When
-  both are elements, or both are comments, the extractor refuses the file (§4.5) and the
-  page no longer opens from its text. When the nested one is an element and the file's
-  own is a comment, the tie-break selects the nested archive, which passes every check
-  the reader has (§7.4). A face is a convenience; the archive is not.
+  a SingleFile archive then contributes an `sfz-data` node beside the file's own. The
+  extractor finds two candidates and refuses the file (§4.5), so the page no longer opens
+  from its text. A face is a convenience; the archive is not.
 
 The comment rung has one restriction more than a terminator. HTML forbids comment text
 that *starts* with `>` or `->`, and the tokenizer enforces it: it closes the comment
@@ -1768,7 +1765,7 @@ only if it affects the bytes the page is built from:
 | A `tEXt` chunk CRC does not match, or a chunk holds bytes PNG does not permit (§4.4) | Irrelevant to extraction; a reader of the archive MAY ignore both |
 | `page.pdf` is present but its data does not begin with `%PDF-` | Not an error. The entry is data like any other |
 | `index.html` is present without `manifest.json` | **MUST** still extract (§7.1) |
-| More than one candidate carries the `sfz-data` identifier once §4.5's tie-break has been applied | **MUST NOT** extract either silently. The tie-break comes first and settles the ordinary pairing: an id-bearing element that is one of §5.1's wrapper rungs is a candidate, a comment is one only when no such element exists, and an id-bearing element that is not a rung is never one, since the `id` is then something else in the page. What this row forbids is what the tie-break does not reach — two rung elements, or two comments. A reader only sees the second candidate by enumerating, which is why the locate step of §4.5 collects every candidate before choosing; the reference extractor fails to its error message on two. A conforming writer emits one candidate (§5.1), so a second is a payload that escaped its wrapper, most often a nested archive written by a writer that emitted a face bare. Both extract cleanly and check out, and the checksums say nothing about which one the file was built around |
+| More than one candidate for the ZIP region: wrapper rung elements whose `id` is `sfz-data` and comments starting with those characters, counted together (§4.5) | **MUST NOT** extract any of them. A conforming writer emits one candidate (§5.1), so a second is a payload that escaped its wrapper, most often a nested archive written by a writer that emitted a face bare. Each can extract cleanly and check out, and the checksums say nothing about which one the file was built around. A reader only sees the second candidate by enumerating, which is why the locate step of §4.5 collects every candidate before choosing. An element with that `id` that is not a wrapper rung is not a candidate |
 | The recovered region (universal mode) disagrees with the same bytes read directly, in the EOCD's two comment-length bytes only | Expected, not an error. A recovered region always declares a zero-length comment (§4.5), so it differs here from any archive written in the declared form (§4.2). Compare the two only up to those bytes |
 | The recovered region (universal mode) disagrees with the same bytes read directly, anywhere else | The file is not well-formed, whichever side is at fault, and a reader that has both MUST NOT silently merge them or pick per entry. Prefer the direct read — it is the writer's own output, where the recovered region is a reconstruction of it — and surface the disagreement rather than displaying either as intact |
 
@@ -1795,6 +1792,12 @@ from its position. Two ways to the page remain:
   applies unchanged. A reader that has the bytes never needs the payload.
 - **Run the file's own bootstrap**, in a sandboxed context (§7.3). Each file embeds the
   extractor that matches its payload.
+
+The bootstrap can fail where the ZIP face does not. Universal files with a PDF face
+written by core 1.5.93 to 1.5.118, or by core 1.6.21, do not open from their page text:
+their own extractor fails on the `page.pdf` entry, whose data lies outside the region it
+recovers (§8.5). When a bootstrap fails, read the bytes of the file, whatever its
+version.
 
 A reader that has only the parsed page and cannot run the bootstrap SHOULD report the
 file as written in an older, unsupported form rather than as corrupt.
@@ -2052,10 +2055,12 @@ predicts.
 | September 2026 | §5.8 no longer requires bit 11 on every entry, deferring to ZIP's own rule: the flag is set when a name or a comment holds a byte outside printable ASCII, and left clear otherwise, because readers disagree about the flag more than they disagree about ASCII. The reference writer's names are all percent-encoded, so in practice none of them carries it now, and the hand-built `page.pdf` records follow the writer instead of overriding it — reversing the 1.5.120 row above, whose reason was that `page.pdf` would otherwise be the only entry read through the legacy path. It no longer is: every name in the archive takes the same path again, the other one |
 | September 2026 | Core 1.5.126: the appended-data budget becomes the `maxAppendedDataLength` writer option and its default drops from 65535 to 16361 bytes, so the EOCD record stays inside libarchive's scan and `bsdtar` opens archives it used to reject (§5.2, §8.1). The 65535-byte comment ceiling is now a separate limit, stated in §4.2: a budget raised past it produces a run that cannot be declared |
 | September 2026 | The PNG face re-tests the `tEXt "ZIP"` length field with its neighbours once the appended run is sized, and pads the run by one byte when the value would complete a pattern (§5.1, §6.1). The field had been patched untested, on the argument that only its top byte could matter, which missed a three-byte close pattern sitting whole in the low three bytes under any top byte below the ceiling, a family of lengths 16 MiB apart: `-->` first at a chunk of exactly 2,960,702 bytes, `]]>` first at 6,118,718. The appended-data budget reserves the byte under the PNG face (§5.2) |
+| September 2026 | The bootstrap attempts the raw read on `file:` URLs too, and falls back to the page text when the browser refuses it (§4.1). It used to go straight to the page text there |
 | September 2026 | The universal-mode extractor enumerates every `sfz-data` candidate before choosing and refuses two (§4.5, §7.4). It used to take the first element or the first comment, which could never meet §7.4's rule on a second candidate; the non-rung element fallback that §4.5 stated as a SHOULD the reference skipped is now how candidates are filtered |
 | September 2026 | §2.1 gains its second charset criterion, that the label survive HTML's encoding selection, and §8.4 lists 19 qualifying encodings instead of 20: `x-user-defined` is injective, but the HTML standard replaces the label with windows-1252 before decoding a document, so a file declaring it fails recovery on every load |
 | September 2026 | §5.8 states UTF-8 names and comments as this format's own requirement. The rule had been attributed to ZIP, which permits the legacy code page with the flag clear; read with the sentence forbidding the flag on a legacy-encoded name, that left a code page 437 writer no valid choice |
 | October 2026 | Core 1.6.22: the universal-mode extractor puts the recovered region back at its file position behind a zero-filled prefix, instead of relying on the ZIP library's prepended-data compensation (§4.5). zip.js 2.22.0 decides that compensation on the first central record, which is `page.pdf` in the PDF-with-HTML variants, so core 1.6.21 could not extract those archives from the page text |
+| December 2026 | The universal-mode extractor counts elements and comments together and refuses two candidates of any kind (§4.5, §7.4). An element used to win over a comment, so a nested archive in an element could displace the file's own in a comment and pass every check |
 
 This document was itself revised in August 2026, against core 1.5.108, after several
 independent reviews. One of them was a reader built from this specification alone, with

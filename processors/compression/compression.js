@@ -953,22 +953,20 @@ async function getContent() {
 		if (zipDataElement) {
 			const inflatedPayload = zip.inflateRaw(base64Decode(zipDataElement.textContent));
 			const payload = new DataView(inflatedPayload.buffer, inflatedPayload.byteOffset, inflatedPayload.length & -4);
-			const candidates = Array.from(document.querySelectorAll("[id=" + DATA_IDENTIFIER + "]")).filter(element => WRAPPER_TAG_NAMES.includes(element.localName));
-			let startIndex = 0;
-			if (!candidates.length) {
-				const walker = document.createTreeWalker(document, NodeFilter.SHOW_COMMENT);
-				while (walker.nextNode()) {
-					if (walker.currentNode.data.startsWith(DATA_IDENTIFIER)) {
-						candidates.push(walker.currentNode);
-					}
+			const candidates = Array.from(document.querySelectorAll("[id=" + DATA_IDENTIFIER + "]"))
+				.filter(element => WRAPPER_TAG_NAMES.includes(element.localName))
+				.map(node => ({ node, startIndex: 0 }));
+			const walker = document.createTreeWalker(document, NodeFilter.SHOW_COMMENT);
+			while (walker.nextNode()) {
+				if (walker.currentNode.data.startsWith(DATA_IDENTIFIER)) {
+					candidates.push({ node: walker.currentNode, startIndex: DATA_IDENTIFIER.length });
 				}
-				startIndex = DATA_IDENTIFIER.length;
 			}
 			if (candidates.length > 1) {
 				throw new Error("Multiple zip data candidates found");
 			}
 			if (candidates.length) {
-				return decodeZipData(candidates[0], payload, startIndex);
+				return decodeZipData(candidates[0].node, payload, candidates[0].startIndex);
 			}
 		}
 		throw new Error("Extra zip data not found");
