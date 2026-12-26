@@ -74,6 +74,7 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 	const REGEXP_MATCH_TOP_LEVEL_FRAME = /^frames\/\d+\/index.html/;
 	const REGEXP_MATCH_MANIFEST = /manifest\.json$/;
 	const CHARSET_UTF8 = ";charset=utf-8";
+	const ERR_INVALID_CRC32 = "Invalid CRC32";
 	const REGEXP_ESCAPE = /([{}()^$&.*?/+|[\\\\]|\]|-)/g;
 	let zipReader;
 	if (!entries) {
@@ -86,7 +87,7 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 			}
 			reader = new zip.BlobReader(content);
 		}
-		zipReader = new zip.ZipReader(reader, zipOptions);
+		zipReader = new zip.ZipReader(reader, Object.assign({ maxAppendedDataSize: Infinity }, zipOptions));
 		entries = await zipReader.getEntries();
 	}
 	entries = entries.filter(entry => entry.filename != "page.pdf" && !entry.directory);
@@ -113,7 +114,7 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 	let docContent, origDocContent, url, resources = [], indexPages = [], textResources = [];
 	await Promise.all(entries.map(async entry => {
 		const filename = entry.filename.substring(pagePath.length);
-		let dataWriter, content, textContent, mimeType;
+		let content, textContent, mimeType;
 		const resourceInfo = {};
 		if (!options.password && entry.encrypted) {
 			options.password = prompt("Please enter the password to view the page");
@@ -124,9 +125,8 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 			} else {
 				textResources.push(resourceInfo);
 			}
-			dataWriter = new zip.TextWriter();
 			if (entry.uncompressedSize > 0) {
-				textContent = await entry.getData(dataWriter, options);
+				textContent = await getEntryData(entry, filename, () => new zip.TextWriter());
 			} else {
 				textContent = "";
 			}
@@ -148,9 +148,9 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 				mimeType = "application/octet-stream";
 			}
 			if (filename.match(REGEXP_MATCH_FRAMES) || noBlobURL) {
-				content = await entry.getData(new zip.Data64URIWriter(mimeType), options);
+				content = await getEntryData(entry, filename, () => new zip.Data64URIWriter(mimeType));
 			} else {
-				const blob = await entry.getData(new zip.BlobWriter(mimeType), options);
+				const blob = await getEntryData(entry, filename, () => new zip.BlobWriter(mimeType));
 				content = URL.createObjectURL(blob);
 			}
 		}
@@ -231,6 +231,19 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 		}
 	}
 	return { docContent, origDocContent, resources, url };
+
+	async function getEntryData(entry, filename, createWriter) {
+		try {
+			return await entry.getData(createWriter(), Object.assign({}, options, { checkCrc32: true }));
+		} catch (error) {
+			if (error.message != ERR_INVALID_CRC32 || filename.match(REGEXP_MATCH_ROOT_INDEX)) {
+				throw error;
+			}
+			// eslint-disable-next-line no-console
+			console.warn("SingleFile: damaged resource", entry.filename);
+			return entry.getData(createWriter(), Object.assign({}, options, { checkCrc32: false }));
+		}
+	}
 
 	async function getContent(resource) {
 		return resource.filename.match(REGEXP_MATCH_FRAMES) && !resource.filename.match(REGEXP_MATCH_TOP_LEVEL_FRAME) || noBlobURL ? await getDataURI(resource.textContent, resource.mimeType) : URL.createObjectURL(new Blob([resource.textContent], { type: resource.mimeType }));

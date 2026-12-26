@@ -172,9 +172,9 @@ include it because the clients producing those variants enable it by default, bu
 `embeddedImage` and `embeddedPdf` compose with a non-universal self-extracting file
 just as well; the extension is then `.zip.html`. The one interaction: `page.pdf` lies
 outside the ZIP region (§1.3), so the page-text extraction path does not recover it
-with the rest. The extractor therefore filters that entry out unconditionally, on
-every acquisition path including the ones that read raw bytes and could return it
-(§4.5). In the last three rows there is no
+with the rest. The reference extractor, which only displays the page, therefore filters
+that entry out on every acquisition path, including the ones that read raw bytes and
+could return it. A reader that lists the entries of the archive reports it (§4.5). In the last three rows there is no
 HTML face, so the option does not apply. The *Specimen* column names the measured
 reference files this document cites; §8 records how to regenerate them.
 
@@ -512,7 +512,9 @@ before the data; a derived key of 32 + 32 + 2 bytes, read as encryption key,
 authentication key, then a password verifier the reader MUST check before decrypting;
 the HMAC-SHA1 code truncated to its first 10 bytes and stored after the data; and a
 CTR counter that increments **little-endian**, starting at 1, which general-purpose
-CTR interfaces do not do.
+CTR interfaces do not do. The password enters the key derivation as its UTF-8 bytes,
+without normalization. A tool that uses another encoding derives another key, and refuses
+the right password when it is not ASCII.
 
 Appended data comes in two forms and both are valid ZIP, so readers MUST accept
 both. **Raw** — the EOCD declares a zero-length comment and the trailing bytes are
@@ -644,7 +646,8 @@ It works in three steps:
    not a candidate, since the `id` is then something else in the page. Exactly one
    candidate is the region. More than one, of the same kind or not, is an ambiguity the
    extractor MUST refuse (§7.4), and the reference extractor fails to the error message
-   on it. The two placements (§3.1) need no
+   on it. The payload is held to the same rule: a reader MUST refuse a document with more
+   than one `<sfz-extra-data>` element. The two placements (§3.1) need no
    telling apart, and neither the region's position in the tree nor its depth carries
    meaning — a document that moved the node before extraction resolves the same way,
    which matters because the reference extractor relocates `meta` and `style` elements
@@ -675,7 +678,10 @@ It works in three steps:
    runs to end of file. The final word is padded to 16 codes,
    so codes beyond the declared newline count carry no meaning and a reader MUST ignore
    them; within the count, the value 3 is unassigned and a reader MUST reject a payload
-   that uses it.
+   that uses it. The declared length and count are untrusted like any other size (§7.3): a
+   reader MUST NOT allocate from them before checking that the node can hold them. Each
+   character gives one byte, or two when it is a newline standing for CR LF, so a length
+   above twice the number of characters is impossible.
 3. **Re-encode the characters.** Apply the inverse of the declared charset, exactly
    as §5.5 defines it: a character whose code point is a byte value that decodes to
    itself becomes that byte, every other code point goes through the reverse table,
@@ -1154,14 +1160,15 @@ margin, not a second copy. Measured on elements from 61 to 17577 bytes the formu
 to within a few bytes, the residual being the element itself changing length between the
 two passes, since the reservation lengthens the prologue and moves every
 central-directory offset with it. The wrapper rung sets the constant: fifteen bytes
-behind a comment, nine behind `</script>` or `]]></svg>`, six behind `</plaintext>`.
+behind a comment, nine behind `</script>` or `]]></svg>`. The `<plaintext>` rung has no
+appended placement to compare with, since it cannot close (§5.1).
 With extraction disabled there is no element and nothing is reserved, so suppressing the
 appended run drops those 17 bytes and nothing else.
 
 The two cases a writer meets differ by an order of magnitude, and the budget is what
 separates them. A relocation forced by `preventAppendedData` acts on whatever element
-exists, which on a small archive is small: 16 bytes on a 2848-byte ZIP region, 35 bytes
-on a 1.3 MB one. A relocation the budget triggers cannot be cheap, because it happens
+exists, which on a small archive is small: the file grows by 16 bytes on a 2848-byte ZIP
+region, by 35 bytes on a 1.3 MB one. These are net costs, not the size of the element. A relocation the budget triggers cannot be cheap, because it happens
 only once the element no longer fits: at the default 16361 that means an element past
 16344 bytes, and 185 bytes measured on a 12.7 MB region is near the least it can cost.
 It keeps rising from there, since a relocated element sits in the prologue and no comment
@@ -1532,8 +1539,8 @@ pages can stop at the first row; the files it produces are accepted by every rea
    `%PDF-` past 1024, `<!DOCTYPE html>` is emitted in its place, on step 2's rule. A
    writer that must keep the page doctype has to find the room elsewhere.
 
-   Without the HTML face, the PDF is simply the first thing in the file and the
-   question does not arise.
+   Without the HTML face, the question does not arise: the PDF is the first thing in the
+   file, or, with the PNG face, the data of the `tEXt "PDF"` chunk of step 1, at offset 45.
 4. **Reserved extra-data.** In universal mode, when a previous pass determined that
    the payload must be relocated (§5.2), emit an empty `<sfz-extra-data>` element
    followed by enough spaces to fill the reservation. The padding sits **outside** the
@@ -1650,7 +1657,11 @@ handles every variant of §2 without knowing which one it has.
   streams local headers from offset 0 will not find an archive in any variant that has
   a face, since the file then starts with the HTML, PDF or PNG face. The variant with
   no face is an ordinary ZIP file and streams fine (§1.2, and §8.1 measures what such
-  readers actually do).
+  readers actually do). The signature of the record can also occur in the bytes that
+  follow it. A reader MUST take the last record that is consistent, that is, one whose
+  directory offset and size lead to a central directory ending where the record, or its
+  zip64 records, begin. It MUST NOT fall back to an earlier record because an entry of the
+  one it took fails its checksum.
 - **Tolerate bytes before and after the archive.** They are the other faces, not
   corruption. Offsets are absolute, so no compensation is needed (§5.3).
 - **Accept both forms of appended data.** The bytes after the EOCD record may be raw
@@ -1676,25 +1687,33 @@ handles every variant of §2 without knowing which one it has.
   each with its own `index.html` and `manifest.json`, so an archive normally holds
   several of both and only the outermost pair is the page. The recognition test above
   therefore matches every frame directory too. Since neither property
-  is guaranteed, a reader resolves the entry point in three steps, stopping at the
-  first that succeeds:
+  is guaranteed, a reader resolves the entry point in two steps, stopping at the first
+  that succeeds, and applies the rule on ties below at each of them:
 
   1. The `indexFilename` of the `manifest.json` at the smallest directory depth,
      resolved against that manifest's directory, when the entry exists. This is the
      only authoritative answer, so a writer that departs from
      the reference layout SHOULD emit the manifest even though a reader MUST NOT
-     require it.
+     require it. The step fails, and the reader goes to the next one, when that manifest is
+     not valid JSON, has no `indexFilename`, or names an entry that does not exist or lies
+     outside the archive's root. A deeper manifest is never tried in its place.
   2. Otherwise the `index.html` entry at the smallest directory depth.
-  3. If several `manifest.json` entries tie at the smallest depth in step 1, or several
-     `index.html` entries in step 2, the archive does not name its page: a reader MUST
-     NOT pick one arbitrarily. Report the ambiguity, or treat the file as a plain ZIP
-     archive. Two entries with the same name are a tie of the same kind — ZIP does not
-     forbid them, and readers that take the first and readers that take the last both
-     exist — so a reader MUST NOT resolve one by position either.
+
+  **Ties.** If several `manifest.json` entries tie at the smallest depth in step 1, or
+  several `index.html` entries in step 2, the archive does not name its page: a reader MUST
+  NOT pick one arbitrarily, and MUST NOT go from a tie in step 1 to step 2. Report the
+  ambiguity, or treat the file as a plain ZIP archive. Two entries with the same name are a
+  tie of the same kind, the entry `indexFilename` names included — ZIP does not forbid
+  them, and readers that take the first and readers that take the last both exist — so a
+  reader MUST NOT resolve one by position either.
+
+  The reference extractor does not implement this order. It takes the `index.html` at the
+  root or under a directory named with digits and underscores, which is enough for the
+  archives of the reference writer.
 
   The reference writer never produces a tie, since it creates at most one root
   directory, nests every other page under `frames/<n>/` and never writes a name
-  twice; step 3 exists for archives from other writers.
+  twice; the rule exists for archives from other writers.
 - **Treat `manifest.json` as informative.** The reference writer records the original
   URL as `originalUrl`, the title as `title`, the save time as `archiveTime` (an ISO
   8601 string), the entry name of the page as `indexFilename` and the resource-to-URL
@@ -1770,7 +1789,7 @@ only if it affects the bytes the page is built from:
 | Condition | Reader behavior |
 |---|---|
 | A recovery payload field disagrees with the reconstruction — length, newline count or checksum | **MUST** fail (§4.5). The reconstruction is wrong and nothing built from it can be trusted |
-| An entry's CRC-32 or AES authentication code does not match | **SHOULD** fail for that entry, and MUST NOT present a page rebuilt from it as intact |
+| An entry's CRC-32 or AES authentication code does not match | **MUST** fail when the entry is the page itself. For any other entry a reader MAY keep the page and MUST report the damage. The reference extractor does so for a CRC-32, with a warning in the console, and fails on an authentication code |
 | `page.pdf` was reconstructed from the parsed page and its CRC-32 does not match | **MUST** discard the reconstruction (§4.5). The bytes are a guess about newlines the recovery payload does not describe, and the checksum is the only thing that tests it — unlike the row above, there is no read to have gone wrong, only an inference |
 | Bytes outside the archive proper — before the first local file header, after the EOCD record, or between an entry's data and the next header | **MUST** tolerate: they are the other faces (§7.1). The gap in the middle is not hypothetical: with the PDF face the bootstrap lies between `page.pdf`'s data and the ZIP region |
 | The appended run exceeds the 65535-byte ceiling (§5.2) | Not a reader's problem: if the EOCD record was found, the archive is readable. Readers MAY warn |
@@ -2074,6 +2093,7 @@ predicts.
 | October 2026 | Core 1.6.22: the universal-mode extractor puts the recovered region back at its file position behind a zero-filled prefix, instead of relying on the ZIP library's prepended-data compensation (§4.5). zip.js 2.22.0 decides that compensation on the first central record, which is `page.pdf` in the PDF-with-HTML variants, so core 1.6.21 could not extract those archives from the page text |
 | December 2026 | The universal-mode extractor counts elements and comments together and refuses two candidates of any kind (§4.5, §7.4). An element used to win over a comment, so a nested archive in an element could displace the file's own in a comment and pass every check |
 | December 2026 | The PNG face puts a `>` ahead of the root element start tag (§4.4). A `<` in the `IHDR` checksum or in the length of the first `tEXt` chunk could open a tag that swallowed `<html data-sfz>`, and the page lost its marker. Found by comparing the reference writer with a second one built from this document alone, which had the same defect |
+| December 2026 | The reference extractor verifies the CRC-32 of the entries: a damaged page is refused, a damaged resource is reported (§7.4). It opens archives whose appended data exceeds 65535 bytes, refuses a second `<sfz-extra-data>` element, and checks the declared length before allocating (§4.5). §7.1 states how to choose between several end records and what to do with an unusable manifest, and §4.2 the encoding of the password. Most of these gaps were found by a second reader built from this document alone |
 
 This document was itself revised in August 2026, against core 1.5.108, after several
 independent reviews. One of them was a reader built from this specification alone, with

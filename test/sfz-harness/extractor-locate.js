@@ -38,7 +38,7 @@
 /* global clearTimeout */
 import "./dom-stub.js";
 import { Window } from "npm:happy-dom@21.0.4";
-import { inflateRaw, ZipReader, BlobReader, TextWriter } from "../../vendor/zip/zip.js";
+import { deflateRaw, inflateRaw, ZipReader, BlobReader, TextWriter } from "../../vendor/zip/zip.js";
 import { makePageData, makeOptions, runProcess, sameBytes } from "./common.js";
 
 // A Windows checkout can hold the sources with CR LF line ends, and helperOf() below looks for LF.
@@ -156,6 +156,19 @@ for (const [label, { bytes, text }, appended, expected] of [
 	} else {
 		check(`${label}: is refused`, result.error, "Multiple zip data candidates found");
 	}
+}
+
+// §4.5 asks for one payload element, and for no allocation made from the length it declares before
+// that length is known to be possible: an element of that many characters cannot hold more than two
+// bytes for each of them, a newline standing for CR LF
+{
+	const result = await locate(comment.text + "<sfz-extra-data></sfz-extra-data>");
+	check("a second payload element is refused", result.error, "Multiple extra zip data elements found");
+	const payload = new Uint8Array(12);
+	new DataView(payload.buffer).setUint32(4, 0xfffffff0, true);
+	const element = "<sfz-extra-data>" + globalThis.btoa(String.fromCharCode(...deflateRaw(payload))) + "</sfz-extra-data>";
+	const { error } = await locate(comment.text.replace(/<sfz-extra-data>[^<]*<\/sfz-extra-data>/, element));
+	check("an impossible length is refused before any allocation", error, "Invalid length of the extracted zip data");
 }
 
 const pdf = await page(43, [], { embeddedPdf: PDF });

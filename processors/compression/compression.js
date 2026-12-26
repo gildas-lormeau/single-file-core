@@ -950,7 +950,11 @@ async function getContent() {
 	}
 
 	function extractPageData() {
-		const zipDataElement = document.querySelector("sfz-extra-data");
+		const zipDataElements = document.querySelectorAll("sfz-extra-data");
+		if (zipDataElements.length > 1) {
+			throw new Error("Multiple extra zip data elements found");
+		}
+		const [zipDataElement] = zipDataElements;
 		if (zipDataElement) {
 			const inflatedPayload = zip.inflateRaw(base64Decode(zipDataElement.textContent));
 			const payload = new DataView(inflatedPayload.buffer, inflatedPayload.byteOffset, inflatedPayload.length & -4);
@@ -977,8 +981,11 @@ async function getContent() {
 		const expectedCRC32 = payload.getUint32(0, true);
 		const zipDataLength = payload.getUint32(4, true);
 		const lfCodesLength = payload.getUint32(8, true);
-		const zipData = new Uint8Array(zipDataLength + 2);
 		const { textContent } = dataNode;
+		if (zipDataLength > textContent.length * 2) {
+			throw new Error("Invalid length of the extracted zip data");
+		}
+		const zipData = new Uint8Array(zipDataLength + 2);
 		let offset = 0;
 		let indexLFCode = 0;
 		let crc32 = -1;
