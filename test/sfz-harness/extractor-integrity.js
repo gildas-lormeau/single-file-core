@@ -30,6 +30,40 @@ for (const [label, text, filename] of [["image", "IMAGE-CONTENT", "images/1.png"
 	check(`a damaged ${label} is reported once`, damaged.warnings.join(), "SingleFile: damaged resource " + filename);
 }
 
+// data that cannot be decompressed, or whose authentication code is wrong, has no content to keep:
+// the resource is empty. Both used to lose the page
+for (const [label, password] of [["compressed", undefined], ["encrypted", "secret"]]) {
+	for (const [target, filename] of [["stylesheet", "stylesheet_0.css"], ["image", "images/1.svg"], ["frame", "frames/0/index.html"]]) {
+		const { result, error, warnings } = await extractUnreadable(filename, password);
+		check(`an unreadable ${label} ${target} does not lose the page`, error || result.origDocContent, PAGE);
+		const resource = result?.resources.find(resource => resource.filename == filename);
+		check(`an unreadable ${label} ${target} is empty`, resource && (resource.filename.endsWith(".svg") ? resource.content : resource.textContent), filename.endsWith(".svg") ? "data:image/svg+xml," : "");
+		check(`an unreadable ${label} ${target} is reported once`, warnings.join(), "SingleFile: damaged resource " + filename);
+	}
+	const { error } = await extractUnreadable("index.html", password);
+	check(`an unreadable ${label} page is refused`, Boolean(error), true);
+}
+
+// some damage passes the first read as a wrong checksum and only fails the second one, which does not
+// check it, on the size: every byte of the stylesheet is damaged in turn
+{
+	const intactBytes = await makeUnreadable();
+	const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(intactBytes));
+	const { offset, compressedSize } = (await zipReader.getEntries()).find(entry => entry.filename == "stylesheet_0.css");
+	const view = new DataView(intactBytes.buffer, intactBytes.byteOffset);
+	const dataOffset = offset + 30 + view.getUint16(offset + 26, true) + view.getUint16(offset + 28, true);
+	const errors = new Set();
+	for (let index = 0; index < compressedSize; index += 7) {
+		const bytes = intactBytes.slice();
+		bytes[dataOffset + index] ^= 1 << (index % 8);
+		errors.add((await extractBytes(bytes)).error);
+	}
+	check("no damage to a stylesheet loses the page", Array.from(errors).join(), "");
+}
+
+const wrongPassword = await extractBytes((await makeUnreadable(undefined, "secret")), "wrong");
+check("a wrong password is still an error", wrongPassword.error, "Invalid password");
+
 const encrypted = await extractDamaged(undefined, "secret");
 check("an encrypted archive is extracted", encrypted.result?.origDocContent, PAGE);
 check("an encrypted archive gives no warning", encrypted.warnings.length, 0);
@@ -65,6 +99,32 @@ async function extractDamaged(text, password) {
 		bytes[new TextDecoder("windows-1252").decode(bytes).indexOf(text)] ^= 1;
 	}
 	return extractBytes(bytes, password);
+}
+
+async function extractUnreadable(filename, password) {
+	return extractBytes(await makeUnreadable(filename, password), password);
+}
+
+async function makeUnreadable(filename, password) {
+	const writer = new zip.ZipWriter(new zip.Uint8ArrayWriter(), { useWebWorkers: false, password });
+	const text = Array.from({ length: 500 }, (_, index) => "." + (index * 7919 % 10007)).join(" ");
+	await writer.add("index.html", new zip.TextReader(PAGE));
+	for (const name of ["stylesheet_0.css", "images/1.svg", "frames/0/index.html"]) {
+		await writer.add(name, new zip.TextReader(text));
+	}
+	const bytes = await writer.close();
+	if (filename) {
+		const zipReader = new zip.ZipReader(new zip.Uint8ArrayReader(bytes));
+		const entry = (await zipReader.getEntries()).find(entry => entry.filename == filename);
+		const view = new DataView(bytes.buffer, bytes.byteOffset);
+		const dataOffset = entry.offset + 30 + view.getUint16(entry.offset + 26, true) + view.getUint16(entry.offset + 28, true);
+		// 0xFF opens a deflate block of the reserved type; past the salt and the verifier when encrypted
+		bytes[dataOffset + (password ? 18 : 0)] ^= 0xff;
+		if (!password) {
+			bytes[dataOffset] = 0xff;
+		}
+	}
+	return bytes;
 }
 
 async function extractBytes(bytes, password) {

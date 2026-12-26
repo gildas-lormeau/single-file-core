@@ -74,7 +74,7 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 	const REGEXP_MATCH_TOP_LEVEL_FRAME = /^frames\/\d+\/index.html/;
 	const REGEXP_MATCH_MANIFEST = /manifest\.json$/;
 	const CHARSET_UTF8 = ";charset=utf-8";
-	const ERR_INVALID_CRC32 = "Invalid CRC32";
+	const DAMAGED_DATA_ERRORS = ["Invalid CRC32", "Invalid compressed data", "Invalid uncompressed size", "Invalid authentication code"];
 	const REGEXP_ESCAPE = /([{}()^$&.*?/+|[\\\\]|\]|-)/g;
 	let zipReader;
 	if (!entries) {
@@ -126,7 +126,7 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 				textResources.push(resourceInfo);
 			}
 			if (entry.uncompressedSize > 0) {
-				textContent = await getEntryData(entry, filename, () => new zip.TextWriter());
+				textContent = await getEntryData(entry, filename, () => new zip.TextWriter(), "");
 			} else {
 				textContent = "";
 			}
@@ -148,9 +148,9 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 				mimeType = "application/octet-stream";
 			}
 			if (filename.match(REGEXP_MATCH_FRAMES) || noBlobURL) {
-				content = await getEntryData(entry, filename, () => new zip.Data64URIWriter(mimeType));
+				content = await getEntryData(entry, filename, () => new zip.Data64URIWriter(mimeType), "data:" + mimeType + ",");
 			} else {
-				const blob = await getEntryData(entry, filename, () => new zip.BlobWriter(mimeType));
+				const blob = await getEntryData(entry, filename, () => new zip.BlobWriter(mimeType), new Blob([], { type: mimeType }));
 				content = URL.createObjectURL(blob);
 			}
 		}
@@ -232,16 +232,20 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 	}
 	return { docContent, origDocContent, resources, url };
 
-	async function getEntryData(entry, filename, createWriter) {
+	async function getEntryData(entry, filename, createWriter, emptyData) {
 		try {
 			return await entry.getData(createWriter(), Object.assign({}, options, { checkCrc32: true }));
 		} catch (error) {
-			if (error.message != ERR_INVALID_CRC32 || filename.match(REGEXP_MATCH_ROOT_INDEX)) {
+			if (!DAMAGED_DATA_ERRORS.includes(error.message) || filename.match(REGEXP_MATCH_ROOT_INDEX)) {
 				throw error;
 			}
 			// eslint-disable-next-line no-console
 			console.warn("SingleFile: damaged resource", entry.filename);
-			return entry.getData(createWriter(), Object.assign({}, options, { checkCrc32: false }));
+			try {
+				return await entry.getData(createWriter(), Object.assign({}, options, { checkCrc32: false }));
+			} catch {
+				return emptyData;
+			}
 		}
 	}
 
