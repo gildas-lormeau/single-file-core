@@ -256,9 +256,10 @@ extraction is what runs there. There is also no transport layer, so the first of
 three cannot arise on the very path that depends on the charset most.
 
 The failure is safe rather than silent, which is why the precondition is worth stating
-at all. Decoded under the wrong charset the reconstructed bytes are wrong, the payload
-checksum does not match, and the extractor MUST fail to the error message (§4.5)
-instead of displaying a corrupt page. A reader MAY tell the case apart from ordinary
+at all. Decoded under the wrong charset the reconstructed bytes are wrong: either their
+length or newline count does not match the payload, or the entries fail their own checks,
+and the extractor MUST fail to the error message (§4.5, §7.4) instead of displaying a
+corrupt page. A reader MAY tell the case apart from ordinary
 corruption by comparing the encoding the document was actually decoded with —
 `document.characterSet` in a browser — against the declared one, and say so in the
 error message. Nothing requires it, and the MUST is unaffected either way.
@@ -403,8 +404,8 @@ the `<meta charset>` declaration within the first 1024 bytes (§2.1) and the fil
 decoded as a single text; every binary region therefore also exists as characters in
 the parsed document, which is what universal mode exploits (§4.5). This holds only
 while the declaration is what decides the decoding: a BOM, a user override or a
-transport-layer charset outranks it, and universal extraction then fails its checksum
-rather than recovering anything (§2.1). The acquisition order below keeps that off the
+transport-layer charset outranks it, and universal extraction then fails its checks
+rather than displaying a wrong page (§2.1). The acquisition order below keeps that off the
 common path — the raw bytes are read in preference to the parsed text wherever they
 can be, and no encoding applies to them.
 
@@ -700,6 +701,14 @@ It works in three steps:
    and is correct only because it supports windows-1252 alone. The two things parsing destroyed
    are restored from the payload: each parsed newline consumes the next 2-bit code to
    reproduce the original byte sequence.
+
+The declared length and newline count MUST match what the re-encoding produced: when they
+do not, bytes are missing or misplaced and the extractor MUST fail. The checksum tells
+something else. When it is the only field that disagrees, every byte is at its place and
+some of them are wrong, exactly as in a damaged file read directly. A reader MAY then go
+on, as the reference extractor does with a warning in the console, provided that it checks
+every entry it reads as §7.4 asks of a direct read, so that a damaged page is still
+refused. A reader that does not check the entries MUST fail on the checksum.
 
 In the PDF-with-HTML variants the recovered region is a complete archive except for
 one entry: its central directory still lists `page.pdf`, but that entry's local
@@ -1818,7 +1827,8 @@ only if it affects the bytes the page is built from:
 
 | Condition | Reader behavior |
 |---|---|
-| A recovery payload field disagrees with the reconstruction — length, newline count or checksum | **MUST** fail (§4.5). The reconstruction is wrong and nothing built from it can be trusted |
+| The length or the newline count of the recovery payload disagrees with the reconstruction | **MUST** fail (§4.5). Bytes are missing or misplaced, and nothing built from the reconstruction can be trusted |
+| Only the checksum of the recovery payload disagrees with the reconstruction | A reader **MAY** go on if it applies the next row to every entry it reads, and MUST fail otherwise (§4.5). The reference extractor goes on, so that a damaged image does not lose the page, and refused such a file up to core 1.34.0 |
 | An entry's CRC-32 or AES authentication code does not match | **MUST** fail when the entry is the page itself. For any other entry a reader MAY keep the page and MUST report the damage. The reference extractor does so, with a warning in the console: it keeps the content when only the CRC-32 is wrong, and leaves the resource empty when its data cannot be decompressed or its authentication code is wrong |
 | `page.pdf` was reconstructed from the parsed page and its CRC-32 does not match | **MUST** discard the reconstruction (§4.5). The bytes are a guess about newlines the recovery payload does not describe, and the checksum is the only thing that tests it — unlike the row above, there is no read to have gone wrong, only an inference |
 | Bytes outside the archive proper — before the first local file header, after the EOCD record, or between an entry's data and the next header | **MUST** tolerate: they are the other faces (§7.1). The gap in the middle is not hypothetical: with the PDF face the bootstrap lies between `page.pdf`'s data and the ZIP region |
@@ -2136,7 +2146,8 @@ predicts.
 | December 2026 | The PNG face puts `"'-->` ahead of the root element start tag (§4.4). A `<` in the `IHDR` checksum or in the length of the first `tEXt` chunk could open a tag that swallowed `<html data-sfz>`, and the page lost its marker. Found by comparing the reference writer with a second one built from this document alone, which had the same defect. The author of that second writer then showed that `>` alone, the first correction, stays inside an attribute value |
 | December 2026 | The reference extractor verifies the CRC-32 of the entries: a damaged page is refused, a damaged resource is reported and does not prevent the page from opening (§7.4). It opens archives whose appended data exceeds 65535 bytes, up to 1 MiB, refuses a second `<sfz-extra-data>` element, and checks the declared length before allocating (§4.5). §7.1 states how to choose between several end records and what to do with an unusable manifest, and §4.2 the encoding of the password. Most of these gaps were found by a second reader built from this document alone |
 | December 2026 | §7.4 states the ZIP features a reader must support and a writer may use, §7.1 how `indexFilename` is resolved, and §5.7 the inclusive zip64 thresholds, with the zip64 fields of an entry separated from the zip64 end record. The document is no longer a draft |
-| December 2026 | After core 1.34.0: the reference writer applies `maxAppendedDataLength` to archives without the recovery payload too, by suppressing the terminator and the end tags when they exceed it (§5.2) |
+| December 2026 | Core 1.34.1: the reference extractor no longer refuses a recovered region because of its checksum alone. The entries are checked one by one, as in a direct read, so a damaged resource does not prevent the page from opening from the disk either (§4.5, §7.4) |
+| December 2026 | Core 1.34.1: the reference writer applies `maxAppendedDataLength` to archives without the recovery payload too, by suppressing the terminator and the end tags when they exceed it (§5.2) |
 
 This document was itself revised in August 2026, against core 1.5.108, after several
 independent reviews. One of them was a reader built from this specification alone, with

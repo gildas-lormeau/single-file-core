@@ -1014,8 +1014,12 @@ async function getContent() {
 			}
 		}
 		crc32 = (crc32 ^ -1) >>> 0;
-		if (offset != zipDataLength || indexLFCode != lfCodesLength || crc32 != expectedCRC32) {
-			throw new Error("Invalid checksum of the extracted zip data");
+		if (offset != zipDataLength || indexLFCode != lfCodesLength) {
+			throw new Error("Invalid length of the extracted zip data");
+		}
+		if (crc32 != expectedCRC32) {
+			// eslint-disable-next-line no-console
+			console.warn("SingleFile: damaged zip data");
 		}
 		return new Blob([new Uint8Array(getPrependedDataLength(zipData)), zipData], { type: "application/octet-stream" });
 

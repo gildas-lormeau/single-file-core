@@ -171,6 +171,27 @@ for (const [label, { bytes, text }, appended, expected] of [
 	check("an impossible length is refused before any allocation", error, "Invalid length of the extracted zip data");
 }
 
+// §4.5: a checksum that disagrees alone means that bytes are wrong, not misplaced. The region is
+// handed to the extractor, which checks each entry, so that a damaged image does not lose the page.
+// It used to be refused, and an archive opened from the disk was lost for one byte. A damaged newline
+// moves the bytes after it, and is still refused
+{
+	const image = await page(44, [triggerResource("STORED-IMAGE")]);
+	const { warn } = console;
+	const warnings = [];
+	console.warn = (...args) => warnings.push(args.join(" "));
+	const intact = await locate(image.text);
+	const damaged = await locate(image.text.replace("STORED-IMAGE", "DAMAGED-DATA"));
+	const shifted = await locate(image.text.replace("STORED-IMAGE", "STORED\nIMAGE"));
+	console.warn = warn;
+	check("an intact region is extracted", intact.error, undefined);
+	check("a region with damaged bytes is extracted", damaged.error, undefined);
+	const expected = intact.bytes && DECODER.decode(intact.bytes).replace("STORED-IMAGE", "DAMAGED-DATA");
+	check("with the damaged bytes at their place", Boolean(damaged.bytes) && DECODER.decode(damaged.bytes) == expected && expected.includes("DAMAGED-DATA"), true);
+	check("and is reported once", warnings.join(), "SingleFile: damaged zip data");
+	check("a region with a damaged newline is refused", shifted.error, "Invalid length of the extracted zip data");
+}
+
 const pdf = await page(43, [], { embeddedPdf: PDF });
 const pdfResult = await locate(pdf.text);
 check("pdf face: extracts", pdfResult.error, undefined);
