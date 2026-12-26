@@ -372,7 +372,7 @@ face adds, then the regions the PNG face adds.
 | `pdf-document` | PDF | PDF face | The raw PDF bytes. With the HTML face, wrapped together with `pdf-local-header` in a wrapper tag pair inside `html-prologue`, placed so `%PDF-` starts at offset 1024 or lower — the range PDF readers search for the header, which is what lets a PDF document start after other bytes at all (§4.3). Without the HTML face and without the PNG face, the file simply *starts* with the PDF document, as prepended data the ZIP face tolerates; `page.pdf` is then not an archive entry at all — no local header, no central record. |
 | `pdf-central-record` | ZIP | PDF face with HTML | The central-directory record for `page.pdf`, injected *before* the writer's own central directory. The start of the central directory is the one place a record can be added without moving any offset the writer already committed, and it makes `page.pdf` the first entry ZIP tools list (§6). |
 | `png-signature · IHDR` | PNG | PNG face | The 8-byte PNG signature and the `IHDR` chunk declaring the source image's dimensions — the first 33 bytes of the file. |
-| `tEXt "PNG"` | PNG | PNG face with HTML | The 12 header bytes of the first `tEXt` chunk: the 4-byte big-endian length, the type, the keyword and its NUL separator. Its data is `html-prologue` (with the PDF face, the embedded PDF document rides inside it too), ending with the wrapper start tag. |
+| `tEXt "PNG"` | PNG | PNG face with HTML | The 12 header bytes of the first `tEXt` chunk: the 4-byte big-endian length, the type, the keyword and its NUL separator. Its data is a `>` character (§4.4) and `html-prologue` (with the PDF face, the embedded PDF document rides inside it too), ending with the wrapper start tag. |
 | `tEXt "PDF"` | PNG | PNG + PDF faces without HTML | The 12 header bytes (length, type, keyword, NUL separator) of a `tEXt` chunk whose data is the raw PDF document. Written only when the PNG and PDF faces combine without HTML — with the HTML face the PDF rides inside `tEXt "PNG"` instead — and placed right after `IHDR` so `%PDF-` stays within the header scan window (§4.3). |
 | `pixel-data chunks` | PNG | PNG face | Every chunk of the source image between `IHDR` and `IEND`, ancillary chunks included, copied unmodified. The reference writer takes `IHDR` as the 25 bytes after the signature and `IEND` as the last 12 bytes of the source, so a source image with bytes after `IEND` is not supported. With the HTML face the chunks sit inside the wrapper so the HTML parser skips them. |
 | `tEXt "ZIP"` | PNG | PNG face | The 12 header bytes (length, type, keyword, NUL separator) of the archive's own `tEXt` chunk — the second one when the HTML face or the PDF face put a chunk ahead of it, the only one otherwise. Its declared length covers everything from there up to but not including the trailing chunk CRC, as a PNG chunk length always does, so the PNG decoder skips the archive — and, with the HTML face, the bootstrap and the appended data — as the data of one chunk. With the HTML face, the wrapper opened at the end of `tEXt "PNG"` closes immediately after these bytes: its content is the first chunk's CRC, the pixel-data chunks and this chunk's own header, and the prologue resumes as markup directly after the close tag. |
@@ -584,14 +584,26 @@ After the signature, a decoder walks chunks — length, type, data, CRC — and 
 ancillary chunks it does not use. The face hides all foreign bytes inside two `tEXt`
 chunks (ancillary by construction, their type starting lowercase):
 
-- **`tEXt` with keyword `PNG`** carries the head of the HTML prologue, through
-  `<body hidden>` — and, in the all-faces variant, the embedded PDF document inside
-  it — ending with the wrapper start tag. The rest of the prologue, the messages and
+- **`tEXt` with keyword `PNG`** carries a `>` character, then the head of the HTML
+  prologue, through `<body hidden>` — and, in the all-faces variant, the embedded PDF
+  document inside it — ending with the wrapper start tag. The rest of the prologue, the messages and
   the optional text body, comes later, inside the second chunk.
 - **`tEXt` with keyword `ZIP`** declares a length that covers everything from its
   keyword to the trailing chunk CRC: the rest of the HTML, the bootstrap, the whole
   ZIP region and the appended data. The decoder hops over all of it as the data of
   one chunk.
+
+The `>` protects the root element. The bytes ahead of it, from the signature to the
+first chunk's keyword, are outside any wrapper, and the parser reads them as markup. Two
+fields among them hold arbitrary values: the `IHDR` checksum and the length of the first
+chunk. A `<` there followed by a letter, `!`, `/` or `?` opens a tag or a comment that
+runs to the next `>`, which without this rule is the one closing `<html data-sfz>`: the
+page still opens, but its root element loses its attributes. The length alone can end in
+`<`, right before the `t` of `tEXt`, once in 256 archives. With the HTML face, a writer
+MUST therefore emit a `>` as the first byte of the `tEXt "PNG"` chunk's text. It closes
+such a construct, and is one more character of hidden text otherwise (§4.1). Changing the
+length instead does not cover the `IHDR` checksum, which belongs to the source image. A
+reader MUST NOT rely on the character being there, since earlier files do not have it.
 
 The `tEXt "ZIP"` chunk carries text the PNG standard does not strictly permit: a
 `tEXt` text string is Latin-1 text, and its payload contains NUL bytes — 78 in the
@@ -1422,8 +1434,8 @@ pages can stop at the first row; the files it produces are accepted by every rea
 
 1. **PNG head.** With the PNG face, copy the signature and `IHDR` from the source
    image unchanged. With the HTML face, choose the wrapper for the pixel-data payload
-   (§5.1) and emit the `tEXt "PNG"` chunk: its 12 header bytes, the head of the
-   prologue through `<body hidden>` as built in steps 2 and 3, the wrapper start tag,
+   (§5.1) and emit the `tEXt "PNG"` chunk: its 12 header bytes, a `>` (§4.4), the
+   head of the prologue through `<body hidden>` as built in steps 2 and 3, the wrapper start tag,
    and the chunk CRC. Without the HTML face but with the PDF face, emit the
    `tEXt "PDF"` chunk holding the PDF document here instead, so its header falls
    inside the PDF scan window (§4.3). Then copy every source chunk between `IHDR` and
@@ -1458,9 +1470,9 @@ pages can stop at the first row; the files it produces are accepted by every rea
    section requires nothing about the doctype there. A writer MAY drop it, as the
    reference writer does, or keep it — but a kept one is content like any other, and
    both windows are measured from the start of the *file*, which under this face begins
-   45 bytes before the HTML does: the signature, `IHDR`, and the chunk length, type,
-   keyword and NUL separator. That is 45 bytes less room than the arithmetic above
-   suggests.
+   46 bytes before the HTML does: the signature, `IHDR`, the chunk length, type,
+   keyword and NUL separator, and the `>` of §4.4. That is 46 bytes less room
+   than the arithmetic above suggests.
 
    Then the head elements (the
    `<title>` and the canonical link among them), the CSS and `<body hidden>`,
@@ -1508,8 +1520,8 @@ pages can stop at the first row; the files it produces are accepted by every rea
    and a 38-byte local header, so it needs the tighter bound below and the comment
    needs one too. A writer MUST cap them itself, keeping
    everything before the local file header inside the remaining budget of roughly 930
-   bytes (about 900 with the PNG face, whose signature, `IHDR` and first chunk header
-   take the first 45 bytes of the same window while its variant drops the 15-byte
+   bytes (about 900 with the PNG face, whose signature, `IHDR`, first chunk header and `>`
+   take the first 46 bytes of the same window while its variant drops the 15-byte
    doctype in exchange), shortening, dropping or relocating that content instead of emitting a
    header outside the window. A writer that places nothing of unbounded length before
    the PDF block satisfies the rule by construction and needs no check at all.
@@ -2061,6 +2073,7 @@ predicts.
 | September 2026 | §5.8 states UTF-8 names and comments as this format's own requirement. The rule had been attributed to ZIP, which permits the legacy code page with the flag clear; read with the sentence forbidding the flag on a legacy-encoded name, that left a code page 437 writer no valid choice |
 | October 2026 | Core 1.6.22: the universal-mode extractor puts the recovered region back at its file position behind a zero-filled prefix, instead of relying on the ZIP library's prepended-data compensation (§4.5). zip.js 2.22.0 decides that compensation on the first central record, which is `page.pdf` in the PDF-with-HTML variants, so core 1.6.21 could not extract those archives from the page text |
 | December 2026 | The universal-mode extractor counts elements and comments together and refuses two candidates of any kind (§4.5, §7.4). An element used to win over a comment, so a nested archive in an element could displace the file's own in a comment and pass every check |
+| December 2026 | The PNG face puts a `>` ahead of the root element start tag (§4.4). A `<` in the `IHDR` checksum or in the length of the first `tEXt` chunk could open a tag that swallowed `<html data-sfz>`, and the page lost its marker. Found by comparing the reference writer with a second one built from this document alone, which had the same defect |
 
 This document was itself revised in August 2026, against core 1.5.108, after several
 independent reviews. One of them was a reader built from this specification alone, with

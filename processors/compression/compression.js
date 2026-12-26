@@ -581,7 +581,8 @@ function getStartHTMLArray(pageData, options, lastModDate, startTag = "") {
 	}
 	const doctype = options.embeddedImage ? "" : pageData.doctype;
 	const charset = options.extractDataFromPage ? "windows-1252" : "utf-8";
-	const documentStart = "<html data-sfz><meta charset=" + charset + ">";
+	const tagTerminator = options.embeddedImage ? ">" : "";
+	const documentStart = tagTerminator + "<html data-sfz><meta charset=" + charset + ">";
 	const startOffset = options.embeddedImage ?
 		PNG_SIGNATURE_LENGTH + PNG_IHDR_LENGTH + PNG_TEXT_CHUNK_HEADER_LENGTH : 0;
 	let html = bom + doctype + documentStart;
