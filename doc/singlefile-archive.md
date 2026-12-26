@@ -3,9 +3,11 @@
 **Status: draft.** This document specifies the SingleFile archive, the polyglot file
 format produced by [SingleFile](https://github.com/gildas-lormeau/SingleFile) when it
 saves a page as a ZIP archive. It is written against the reference implementation,
-[single-file-core](https://github.com/gildas-lormeau/single-file-core) 1.5.120
-(`processors/compression/`), and every byte-level statement has been verified on
-generated specimen files.
+[single-file-core](https://github.com/gildas-lormeau/single-file-core)
+(`processors/compression/`), and its byte-level statements have been verified on
+generated specimen files. The last format change it records is the one of core 1.6.22
+(§8.5). A measurement holds for the build it was made on, which §8 names. Files written
+before core 1.5.108 differ in universal mode, and §7.5 says how to read them.
 
 The key words MUST, MUST NOT, SHOULD and MAY are to be interpreted as
 described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) when, and only when,
@@ -949,9 +951,10 @@ with (§4.5): an element rung takes it as an `id` attribute — `<script type=sf
 id=sfz-data>`, `<noframes id=sfz-data>` — and the comment rung as the first characters of
 its data, `<!--sfz-data`. The wrappers hiding the PDF and PNG faces MUST NOT carry it:
 those payloads are found by byte structure, and a second node bearing the identifier
-would shadow the archive. For the same reason no comment ahead of the wrapper may
-begin with those characters, the implementation-defined comment of §3.1 included,
-since the lookup takes the first that does.
+would either shadow the archive or make the extractor refuse the file (§4.5). For the
+same reason no other comment in the document may begin with those characters, the
+implementation-defined comment of §3.1 included: when the archive is in a comment too,
+the extractor finds two candidates and MUST refuse both.
 
 The reference writer walks the ladder from the top and takes the first rung the payload
 does not defeat. The test it applies is the format's, and is the same for every payload;
@@ -990,9 +993,11 @@ what differs is how far the ladder goes:
   the writer MUST omit the face and emit the archive without it. It MUST NOT write the
   payload bare. Bare renders acceptably — the blank-page backstop of §4.1 keeps it
   invisible — but the payload's markup joins the document, and a payload that is itself
-  a SingleFile archive then contributes an `sfz-data` node ahead of the file's own. A
-  reader looking for one node finds two, takes the first, and returns an archive that
-  passes every check it has (§7.4). A face is a convenience; the archive is not.
+  a SingleFile archive then contributes an `sfz-data` node beside the file's own. When
+  both are elements, or both are comments, the extractor refuses the file (§4.5) and the
+  page no longer opens from its text. When the nested one is an element and the file's
+  own is a comment, the tie-break selects the nested archive, which passes every check
+  the reader has (§7.4). A face is a convenience; the archive is not.
 
 The comment rung has one restriction more than a terminator. HTML forbids comment text
 that *starts* with `>` or `->`, and the tokenizer enforces it: it closes the comment
@@ -1774,6 +1779,26 @@ zip64 records (§5.7), the name-encoding flag (§5.8) — say how an entry is re
 whether it is acceptable, so this row covers them too: each is something a reader meets
 and reads.
 
+### 7.5 Universal files written before core 1.5.108
+
+This document specifies the current recovery payload only. Universal files written
+before core 1.5.108 carry an `<sfz-extra-data>` element too, but their ZIP region has no
+`sfz-data` identifier, and their payload uses one of several older encodings (§8.5).
+Nothing in the file states which one.
+
+A reader recognizes such a file by an `<sfz-extra-data>` element with no candidate for
+the ZIP region (§4.5). A damaged file can look the same. In both cases the reader MUST
+NOT decode the payload with the rules of §4.5 and §5.5, and MUST NOT guess the region
+from its position. Two ways to the page remain:
+
+- **Read the bytes of the file.** The ZIP face does not depend on the payload, so §7.1
+  applies unchanged. A reader that has the bytes never needs the payload.
+- **Run the file's own bootstrap**, in a sandboxed context (§7.3). Each file embeds the
+  extractor that matches its payload.
+
+A reader that has only the parsed page and cannot run the bootstrap SHOULD report the
+file as written in an older, unsupported form rather than as corrupt.
+
 ## 8. Appendices
 
 ### 8.1 Tool compatibility
@@ -2002,9 +2027,13 @@ predicts.
 |---|---|
 | before 2023 | The format originates in SingleFileZ, a separate extension pairing a self-extracting HTML page with a ZIP archive. The `data-sfz` and `<sfz-extra-data>` identifiers date from there (§1.3) |
 | October 2023 | SingleFileZ's core is merged into single-file-core; universal mode (`extractDataFromPage`) and the wrapper ladder arrive with it |
+| October 2023 | The first form of the recovery payload: three base64 lists of 32-bit words separated by commas, holding the positions of the CR LF pairs, the positions of the lone CRs and the start offset of the ZIP region. It has no checksum (§7.5) |
 | November 2023 | `preventAppendedData`: archives that end exactly at the EOCD record, with the payload relocated ahead of the archive |
+| November 2023 | Core 1.2.39: the start offset leaves the recovery payload, which keeps the two lists of positions (§7.5) |
 | January 2024 | The PNG face: a screenshot's chunks wrap the archive, the HTML riding in a `tEXt` chunk |
 | September 2024 | The PDF face: an embedded PDF document placed so its header falls in the scan window, first with the HTML face, then for archives without it |
+| October 2025 | Core 1.5.49: the two lists become one binary payload, compressed with an algorithm specific to SingleFile and encoded in base64 (§7.5) |
+| August 2026 | Core 1.5.85: the recovery payload takes its current layout, raw-deflated, with a checksum, a length and 2-bit newline codes instead of positions (§5.5). It still covers the whole ZIP region, which has no identifier yet (§7.5) |
 | August 2026 | The embedded PDF becomes the `page.pdf` ZIP entry, listed first, so ZIP tools see the document as an ordinary entry (core 1.5.93) |
 | August 2026 | Core 1.5.107: page-text extraction skips `page.pdf` (§4.5), the appended-data budget accounts for the PNG tail (§5.2), and archives served with an HTTP error status fall back to page-text extraction (§4.1) |
 | August 2026 | Core 1.5.108: `<noscript>` leaves the wrapper ladder (§5.1), the title is emitted as character references instead of being dropped in universal mode (§4.6), the doctype is capped when it would push `%PDF-` out of the scan window (§6.1), and password-protected archives withhold the entry comments, the title and the text body (§5.6) |
@@ -2020,7 +2049,7 @@ predicts.
 | August 2026 | Core 1.5.115: password-protected archives withhold the provenance comment and the canonical link as well (§5.6). Both wrote the page's own URL into the prologue, beside the title that was already withheld, so the address the archive was saved from stayed in the clear |
 | August 2026 | Core 1.5.119: the inlined ZIP library is built ASCII-only, and §2.1 now requires it of any bootstrap. Its CP437 table had been emitted as literal characters, which the page re-decoded as windows-1252, growing the table from 256 entries to 508 and shifting every lookup by 60 — so the one entry read without the UTF-8 flag, `page.pdf`, came back mangled and no archive with a PDF face extracted in any engine (§5.8) |
 | August 2026 | Core 1.5.120: the hand-built `page.pdf` records set the language encoding flag, like every entry the ZIP writer produces (§5.8). Its name is ASCII, so no decoded name changes; what changes is that no entry in an archive is read through CP437 any more, closing the path the 1.5.119 defect surfaced on |
-| September 2026 | §5.8 no longer requires bit 11 on every entry, deferring to ZIP's own rule: the flag is set when a name or a comment holds a byte outside printable ASCII, and left clear otherwise, because readers disagree about the flag more than they disagree about ASCII. The reference writer's names are all percent-encoded, so in practice none of them carries it now, and the hand-built `page.pdf` records follow the writer instead of overriding it — reversing the 1.5.120 row below, whose reason was that `page.pdf` would otherwise be the only entry read through the legacy path. It no longer is: every name in the archive takes the same path again, the other one |
+| September 2026 | §5.8 no longer requires bit 11 on every entry, deferring to ZIP's own rule: the flag is set when a name or a comment holds a byte outside printable ASCII, and left clear otherwise, because readers disagree about the flag more than they disagree about ASCII. The reference writer's names are all percent-encoded, so in practice none of them carries it now, and the hand-built `page.pdf` records follow the writer instead of overriding it — reversing the 1.5.120 row above, whose reason was that `page.pdf` would otherwise be the only entry read through the legacy path. It no longer is: every name in the archive takes the same path again, the other one |
 | September 2026 | Core 1.5.126: the appended-data budget becomes the `maxAppendedDataLength` writer option and its default drops from 65535 to 16361 bytes, so the EOCD record stays inside libarchive's scan and `bsdtar` opens archives it used to reject (§5.2, §8.1). The 65535-byte comment ceiling is now a separate limit, stated in §4.2: a budget raised past it produces a run that cannot be declared |
 | September 2026 | The PNG face re-tests the `tEXt "ZIP"` length field with its neighbours once the appended run is sized, and pads the run by one byte when the value would complete a pattern (§5.1, §6.1). The field had been patched untested, on the argument that only its top byte could matter, which missed a three-byte close pattern sitting whole in the low three bytes under any top byte below the ceiling, a family of lengths 16 MiB apart: `-->` first at a chunk of exactly 2,960,702 bytes, `]]>` first at 6,118,718. The appended-data budget reserves the byte under the PNG face (§5.2) |
 | September 2026 | The universal-mode extractor enumerates every `sfz-data` candidate before choosing and refuses two (§4.5, §7.4). It used to take the first element or the first comment, which could never meet §7.4's rule on a second candidate; the non-rung element fallback that §4.5 stated as a SHOULD the reference skipped is now how candidates are filtered |
