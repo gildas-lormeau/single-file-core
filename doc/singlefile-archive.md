@@ -442,7 +442,7 @@ The bootstrap script runs at parse time and proceeds in three stages:
    differ by variant (§2).
 2. **Extract.** The embedded ZIP reader reads the archive through the ZIP lens
    (§4.2) and rebuilds the page: text entries are decoded, binary entries become
-   in-memory URLs, and references between entries are rewritten deepest-first.
+   in-memory URLs, and references between entries (§5.9) are rewritten deepest-first.
 3. **Display.** The rebuilt page replaces the bootstrap document. Around this stage
    the saved page's `<noscript>` elements are neutralized — rewritten to inert
    placeholders before parsing, restored afterwards — because the page was captured
@@ -747,8 +747,9 @@ referenced by nothing in that page, and the reference extractor accordingly filt
 entry out on every acquisition path, including the ones that read raw bytes and could
 return it.
 
-The extractor MUST verify the three checkable payload fields — byte length, newline
-count and checksum — and fail to the error message on any mismatch. It MUST also fail
+The extractor MUST verify the three checkable payload fields. It MUST fail to the error
+message when the byte length or the newline count does not match, and treat a mismatch of
+the checksum alone as stated after step 3. It MUST also fail
 on the unassigned newline code of step 2 rather than decode it, so that a payload
 written against a later revision of the format is named as unsupported instead of
 silently reconstructing the wrong bytes.
@@ -862,8 +863,10 @@ Unicode independently of the declared encoding — in RCDATA, where the title's 
 sits, in ordinary element text, and in attribute values alike — so the writer emits
 every character outside printable ASCII, along with `&`, `<`, `>` and `"`, as a
 numeric reference. Those bytes are therefore pure ASCII and the text survives the
-single-byte declaration intact: a page titled 日本語 shows as 日本語 in the browser tab
-and to any conforming parser. The reference writer passes the title, the canonical
+single-byte declaration, control characters aside: HTML resolves a reference to NUL as
+U+FFFD, and most references from U+0080 to U+009F as the windows-1252 character of that
+byte, so `&#128;` gives `€`. A writer MAY drop those characters. The rest is intact: a page
+titled 日本語 shows as 日本語 in the browser tab and to any conforming parser. The reference writer passes the title, the canonical
 link's `href` and the viewport value — attribute values, which is what the `"` is for —
 through one shared escaper. Writers that emit such text raw MUST NOT do so in
 universal mode, where the same bytes decode as mojibake.
@@ -1036,15 +1039,17 @@ that *starts* with `>` or `->`, and the tokenizer enforces it: it closes the com
 right there, spilling the payload into the parser. What starts the comment differs by
 payload — the ZIP region begins with the identifier, the PDF face with a local file
 header or `%PDF-` — but the PNG face begins with the CRC of the chunk carrying the
-start tag, four bytes that are only settled once the tag is chosen, and one in 256 of
-them is `>`. A writer using a comment there MUST compute that checksum and leave the
+start tag, four bytes that are only settled once the tag is chosen, and one checksum in 256
+starts with `>`. A writer using a comment there MUST compute that checksum and leave the
 comment rung when it opens with `>` or `->`. It MUST leave it by *resuming the rung
 search* below it, not by taking the rung that follows: the checksum says only that the
 comment is unusable, and which rung is usable remains the payload's to say. The test
 itself cannot cascade — only the comment rung carries the restriction, and every rung
 below it is an element — but the payload's terminators still apply, and a payload
 holding `</script>` sends a writer that stepped rather than searched onto the one rung
-it is guaranteed to close. HTML also forbids comment text ending
+it is guaranteed to close. The four bytes are payload like the rest, on every rung: they can
+hold a whole `-->` or `]]>`, or begin one that the next bytes complete, so the test of the
+rung MUST include them with their final value. HTML also forbids comment text ending
 with `<!-`, which the terminator check covers by testing that pattern anchored at the
 payload's end.
 
@@ -1160,7 +1165,8 @@ for it MUST be reserved before the ZIP region is written, because inserting byte
 ahead of the archive would shift every offset the ZIP writer has already committed;
 the reservation is padded with spaces and the real payload is written into it once
 its final size is known (§6). Relocation is final for the build, and a relocated
-archive carries no appended run at all: the writer emits neither the wrapper's
+archive carries no appended run, save the byte of padding the PNG face can need (§6.1,
+step 10): the writer emits neither the wrapper's
 terminator nor the end tags, so outside the PNG face, whose tail still follows (§5.1),
 the file ends at the EOCD record like a plain ZIP file and the readers that reject
 trailing bytes open it (§8.1). The parser closes the open
@@ -1443,6 +1449,51 @@ the point, but a reader that hardcodes either answer meets the other one eventua
 A name is not a path. §7.3's rule that entry names are untrusted applies to the decoded
 name, and decoding is the step before that check, not a substitute for it.
 
+### 5.9 References between entries
+
+The page finds its resources by entry name. This section says how, for a reader that
+displays the page or converts it, and for a writer whose archives other readers open.
+
+**A writer MUST write a reference to another entry as a relative URL that resolves,
+from the entry holding it, to the entry it names.** The archive then also works once it
+is unzipped into a directory, with no rewriting at all. In the reference writer's
+archives:
+
+- `index.html` names a resource by its path from its own directory: `images/1.png`,
+  `stylesheet_0.css`, `scripts/3.js`. A stylesheet sits beside the page that uses it and
+  names its own images and fonts the same way, `url(fonts/2.woff2)`.
+- A frame is named by its page, `frames/<n>/index.html`, in the `src` of an `iframe` or
+  a `frame`, or in the `data` of an `object`. The entries of the frame are relative to
+  `frames/<n>/`, and its own frames are under `frames/<n>/frames/<m>/`. The numbers start
+  at 0 in each page and carry no meaning.
+- No reference starts with `./` or `/`, climbs with `..`, or needs percent-encoding, since
+  every name is ASCII (§5.8). A writer that uses other names MUST percent-encode in the
+  reference what a URL does not allow. A reader that resolves references SHOULD compare the
+  path with the entry names as it is written, then percent-decoded. The reference writer
+  replaces `%` in the extensions it takes from URLs, but only by default, so a name can hold
+  a literal one.
+
+A reader looks for references wherever HTML and CSS accept a URL: attributes, `srcset`
+lists, `style` attributes and elements, `url()` and `@import`. An absolute URL, a `data:`
+URL or a fragment is not a reference to an entry, and neither is a relative URL that
+names none: the reader leaves it as it is.
+
+The reference extractor does not parse for this. It replaces the text of each entry name,
+relative to the directory of the entry being rewritten, wherever it occurs in the
+`index.html` entries and in the `stylesheet_<n>.css` entries, and it does not rewrite
+scripts. That is enough for the names above and for nothing else: an archive with
+percent-encoded, `./` or `..` references needs a bootstrap that resolves them.
+
+A page opened on `file:` can show its frames in documents that have an origin of their own
+and cannot read the `blob:` URLs it created. The reference extractor therefore uses `data:`
+URLs for the entries stored under `frames/`.
+
+**The text entries are UTF-8.** A writer MUST encode `index.html` and `manifest.json` in
+UTF-8, and the stylesheets and scripts too. The reference writer sets
+`<meta charset=utf-8>` in each page. A reader MUST decode them as UTF-8, and give that
+encoding with the type of the resource it creates: a stylesheet without a declared
+encoding would otherwise take the one of the document that loads it.
+
 ## 6. Writer algorithm
 
 This section specifies the reference writer's build order. It is normative in the
@@ -1719,9 +1770,16 @@ handles every variant of §2 without knowing which one it has.
   several of both and only the outermost pair is the page. The recognition test above
   therefore matches every frame directory too. Since neither property
   is guaranteed, a reader resolves the entry point in two steps, stopping at the first
-  that succeeds, and applies the rule on ties below at each of them:
+  that succeeds, and applies the rule on ties below at each of them.
 
-  1. The `indexFilename` of the `manifest.json` at the smallest directory depth,
+  Both steps ignore the `manifest.json` and `index.html` entries stored under a
+  `frames/<n>/` directory, `<n>` being decimal digits, at any depth: a reader MUST NOT
+  choose the page among them, unless the manifest of step 1 names one. Without this rule, a root `manifest.json` that is absent,
+  or whose name is damaged by a single byte, hands the choice to the manifest of a frame,
+  and the reader presents that frame as the page with nothing to report. When no entry is
+  left, the archive has no page the reader can identify, and it MUST say so.
+
+  1. The `indexFilename` of the remaining `manifest.json` at the smallest directory depth,
      resolved against that manifest's directory, when the entry exists. This is the
      only authoritative answer, so a writer that departs from
      the reference layout SHOULD emit the manifest even though a reader MUST NOT
@@ -1736,7 +1794,7 @@ handles every variant of §2 without knowing which one it has.
      file, names no entry. That top level is the limit, not the root directory a writer may
      have created.
 
-  2. Otherwise the `index.html` entry at the smallest directory depth.
+  2. Otherwise the remaining `index.html` entry at the smallest directory depth.
 
   **Ties.** If several `manifest.json` entries tie at the smallest depth in step 1, or
   several `index.html` entries in step 2, the archive does not name its page: a reader MUST
@@ -1756,7 +1814,9 @@ handles every variant of §2 without knowing which one it has.
 - **Treat `manifest.json` as informative.** The reference writer records the original
   URL as `originalUrl`, the title as `title`, the save time as `archiveTime` (an ISO
   8601 string), the entry name of the page as `indexFilename` and the resource-to-URL
-  map as `resources`. The page displays without any of it, and a reader MUST NOT require
+  map as `resources`: an object whose keys are entry names relative to the manifest's own
+  directory and whose values are the original URLs, without the resources that came from a
+  `data:` URL. The page displays without any of it, and a reader MUST NOT require
   the entry or any field of it. `indexFilename` names the page relative to the
   manifest's own directory, not as a full entry name. A frame's manifest carries the
   same `archiveTime` as the page's. The set of fields is not closed: a reader
@@ -1937,7 +1997,7 @@ PDF face without the HTML face (`zip-pdf`) can too, because the whole document p
 the ZIP region: with a document of 9 MiB the first local header starts at offset
 9437381 and the file is refused, while Info-ZIP `unzip` and Python `zipfile` read it.
 With the HTML face a PDF of that size does not matter, because the `page.pdf` local
-header sits in the HTML head: at offset 91 in the `png-pdf` file measured, at offset 61
+header sits in the HTML head: at offset 96 in the `png-pdf` variant, at offset 61
 in a self-extracting file with a PDF face and no PNG face. The reference writer does
 not work around the limit.
 
@@ -2148,6 +2208,7 @@ predicts.
 | December 2026 | §7.4 states the ZIP features a reader must support and a writer may use, §7.1 how `indexFilename` is resolved, and §5.7 the inclusive zip64 thresholds, with the zip64 fields of an entry separated from the zip64 end record. The document is no longer a draft |
 | December 2026 | Core 1.34.1: the reference extractor no longer refuses a recovered region because of its checksum alone. The entries are checked one by one, as in a direct read, so a damaged resource does not prevent the page from opening from the disk either (§4.5, §7.4) |
 | December 2026 | Core 1.34.1: the reference writer applies `maxAppendedDataLength` to archives without the recovery payload too, by suppressing the terminator and the end tags when they exceed it (§5.2) |
+| December 2026 | §7.1 excludes the entries stored under `frames/<n>/` from the choice of the page: one damaged byte in the name of the root manifest made a reader present a frame as the page. §5.9 describes the references between entries and the encoding of the text entries, which were left unsaid, and §4.5 no longer contradicts itself on the checksum of the payload. Found by a writer and a reader built separately from this document alone, the reader opening every archive of the writer |
 
 This document was itself revised in August 2026, against core 1.5.108, after several
 independent reviews. One of them was a reader built from this specification alone, with
