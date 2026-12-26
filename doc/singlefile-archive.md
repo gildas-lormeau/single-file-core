@@ -1128,7 +1128,8 @@ another value. Raising it above 65535 leaves the run undeclarable: it is emitted
 it is still valid ZIP, but no comment length can cover it, and §4.2 says what that
 costs.
 
-Only the extra-data element can outgrow the budget: it carries one 2-bit code per
+The tags have a fixed length, 17 bytes behind a comment and without the PNG face, so only
+the extra-data element can outgrow a budget larger than that: it carries one 2-bit code per
 newline sequence in the recovered range — the ZIP region without its comment-length
 field (§4.5), CR LF counting once, for two bytes (§5.5) — so it
 grows with the archive. Newline bytes
@@ -1172,7 +1173,10 @@ central-directory offset with it. The wrapper rung sets the constant: fifteen by
 behind a comment, nine behind `</script>` or `]]></svg>`. The `<plaintext>` rung has no
 appended placement to compare with, since it cannot close (§5.1).
 With extraction disabled there is no element and nothing is reserved, so suppressing the
-appended run drops those 17 bytes and nothing else.
+appended run drops those 17 bytes and nothing else. The budget applies there too: when the
+terminator and the end tags alone exceed it, the reference writer suppresses them as
+`preventAppendedData` does. Up to core 1.34.0 it compared the budget only when extraction
+was enabled, and always wrote these tags otherwise.
 
 The two cases a writer meets differ by an order of magnitude, and the budget is what
 separates them. A relocation forced by `preventAppendedData` acts on whatever element
@@ -2132,6 +2136,7 @@ predicts.
 | December 2026 | The PNG face puts `"'-->` ahead of the root element start tag (§4.4). A `<` in the `IHDR` checksum or in the length of the first `tEXt` chunk could open a tag that swallowed `<html data-sfz>`, and the page lost its marker. Found by comparing the reference writer with a second one built from this document alone, which had the same defect. The author of that second writer then showed that `>` alone, the first correction, stays inside an attribute value |
 | December 2026 | The reference extractor verifies the CRC-32 of the entries: a damaged page is refused, a damaged resource is reported and does not prevent the page from opening (§7.4). It opens archives whose appended data exceeds 65535 bytes, up to 1 MiB, refuses a second `<sfz-extra-data>` element, and checks the declared length before allocating (§4.5). §7.1 states how to choose between several end records and what to do with an unusable manifest, and §4.2 the encoding of the password. Most of these gaps were found by a second reader built from this document alone |
 | December 2026 | §7.4 states the ZIP features a reader must support and a writer may use, §7.1 how `indexFilename` is resolved, and §5.7 the inclusive zip64 thresholds, with the zip64 fields of an entry separated from the zip64 end record. The document is no longer a draft |
+| December 2026 | After core 1.34.0: the reference writer applies `maxAppendedDataLength` to archives without the recovery payload too, by suppressing the terminator and the end tags when they exceed it (§5.2) |
 
 This document was itself revised in August 2026, against core 1.5.108, after several
 independent reviews. One of them was a reader built from this specification alone, with

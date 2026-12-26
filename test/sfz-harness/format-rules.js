@@ -556,6 +556,27 @@ function readAppendedData(bytes) {
 	check("appended data is there to declare", trailing > 0, true);
 }
 
+// the budget covers the whole appended run, not the recovery payload only: without a payload the
+// terminator and the end tags are 17 bytes that a smaller budget used to let through. The tail of
+// a PNG image, 16 bytes, is part of the image and always follows, and the writer reserves one more
+// byte beside it for the padding of the chunk length
+for (const { label, image, budget, expected } of [
+	{ label: "one byte below the tags", budget: 16, expected: 0 },
+	{ label: "the length of the tags", budget: 17, expected: 17 },
+	{ label: "zero, with an image", image: true, budget: 0, expected: 16 },
+	{ label: "one byte below the tags, with an image", image: true, budget: 19, expected: 16 },
+	{ label: "the length of the tags, with an image", image: true, budget: 20, expected: 19 }
+]) {
+	const options = makeOptions({ extractDataFromPage: false, maxAppendedDataLength: budget });
+	if (image) {
+		options.embeddedImage = new Uint8Array(8 + 25 + 512 + 12);
+		options.embeddedImage.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+		options.embeddedImage.fill(0x41, 33, 33 + 512);
+	}
+	const { bytes } = await runProcess(makePageData(9, 4 * 1024), options);
+	check("without a payload, a budget of " + label, readAppendedData(bytes).trailing, expected);
+}
+
 {
 	const options = makeOptions({ declareAppendedData: true });
 	const pageData = makePageData(10, 4 * 1024);

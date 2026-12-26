@@ -304,7 +304,8 @@ async function buildArchive(pageData, options, script, entriesData, zipWriterOpt
 				pageContent += "-->";
 			}
 		}
-		const endTags = options.preventAppendedData || options.embeddedImage ? "" : "</body></html>";
+		let endTags = options.preventAppendedData || options.embeddedImage ? "" : "</body></html>";
+		const maxExtraDataLength = getMaxAppendedDataLength(options) - pageContent.length - endTags.length - (options.embeddedImage ? PNG_IEND_LENGTH + PNG_CHUNK_CRC_LENGTH + PNG_LENGTH_PADDING_LENGTH : 0);
 		if (options.extractDataFromPage) {
 			const words = new Uint32Array(3 + Math.ceil(lfCodes.length / 16));
 			words[0] = crc32;
@@ -315,7 +316,7 @@ async function buildArchive(pageData, options, script, entriesData, zipWriterOpt
 			const payloadView = new DataView(payload.buffer);
 			words.forEach((word, indexWord) => payloadView.setUint32(indexWord * 4, word, true));
 			extraData = "<sfz-extra-data>" + base64Encode(deflateRaw(payload)) + "</sfz-extra-data>";
-			if (options.preventAppendedData || extraData.length > getMaxAppendedDataLength(options) - pageContent.length - endTags.length - (options.embeddedImage ? PNG_IEND_LENGTH + PNG_CHUNK_CRC_LENGTH + PNG_LENGTH_PADDING_LENGTH : 0)) {
+			if (options.preventAppendedData || extraData.length > maxExtraDataLength) {
 				if (!options.extraDataSize) {
 					options.preventAppendedData = true;
 					options.extraDataSize = getReservationSize(extraData.length);
@@ -324,6 +325,9 @@ async function buildArchive(pageData, options, script, entriesData, zipWriterOpt
 			} else {
 				pageContent += extraData;
 			}
+		} else if (maxExtraDataLength < 0) {
+			options.preventAppendedData = true;
+			pageContent = endTags = "";
 		}
 		pageContent += endTags;
 		let pageContentData = new TextEncoder().encode(pageContent);
