@@ -624,6 +624,19 @@ function readAppendedData(bytes) {
 	check("the policy keeps images local when they are not blocked", await getImagePolicy({ linkBlockedImages: true }), "img-src 'self' data: blob:");
 }
 
+{
+	// zip.js 2.23.0 wrote an empty stored entry of a protected archive without its salt, password
+	// verifier and authentication code, and 7-Zip reported "Headers Error" on it
+	const pageData = makePageData(17, 4 * 1024);
+	pageData.resources.images.push({ name: "images/empty.png", extension: ".png", content: new Uint8Array(0) });
+	const { bytes } = await runProcess(pageData, makeOptions({ password: "secret" }));
+	const zipReader = new ZipReader(new BlobReader(new Blob([bytes])));
+	const entries = await zipReader.getEntries();
+	await zipReader.close();
+	const emptyEntry = entries.find(entry => entry.filename.endsWith("images/empty.png"));
+	check("an empty encrypted entry holds its salt, verifier and authentication code", emptyEntry.compressedSize, 28);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
