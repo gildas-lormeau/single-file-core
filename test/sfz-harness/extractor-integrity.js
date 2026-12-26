@@ -83,6 +83,23 @@ check("an encrypted archive gives no warning", encrypted.warnings.length, 0);
 	check("an archive with long appended data is extracted", error || result.origDocContent == pageData.content, true);
 }
 
+// The longer search must cost nothing to the other archives: the end record of a self-extracting file
+// is never at the very end, and searching for it without a limit read the whole file once more, which
+// over HTTP doubled the download
+{
+	const pageData = makePageData(2, 1024);
+	for (let index = 0; index < 30; index++) {
+		pageData.resources.images.push({ name: `images/${index}.png`, extension: ".png", content: new Uint8Array(100000).fill(0x21) });
+	}
+	const { bytes } = await runProcess(pageData, makeOptions({ extractDataFromPage: false }));
+	const { result, largestRead } = await extractCounting(bytes);
+	check("an archive read by ranges is extracted", result?.origDocContent == pageData.content, true);
+	check("its end record is found without reading the whole file", largestRead < 200000, true);
+	const truncated = await extractCounting(bytes.subarray(0, bytes.length - 60));
+	check("a truncated archive is refused", Boolean(truncated.error), true);
+	check("a truncated archive is refused without reading the whole file", truncated.largestRead < 1500000, true);
+}
+
 if (failed) {
 	console.log("FAILED");
 	Deno.exit(1);
@@ -99,6 +116,21 @@ async function extractDamaged(text, password) {
 		bytes[new TextDecoder("windows-1252").decode(bytes).indexOf(text)] ^= 1;
 	}
 	return extractBytes(bytes, password);
+}
+
+async function extractCounting(bytes) {
+	const reader = new zip.Uint8ArrayReader(bytes);
+	const { readUint8Array } = reader;
+	let largestRead = 0;
+	reader.readUint8Array = function (offset, length) {
+		largestRead = Math.max(largestRead, length);
+		return readUint8Array.call(this, offset, length);
+	};
+	try {
+		return { result: await extract(reader, { noBlobURL: true, zipOptions: { useWebWorkers: false } }), largestRead };
+	} catch (error) {
+		return { error: error.message, largestRead };
+	}
 }
 
 async function extractUnreadable(filename, password) {

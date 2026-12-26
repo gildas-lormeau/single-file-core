@@ -74,6 +74,7 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 	const REGEXP_MATCH_TOP_LEVEL_FRAME = /^frames\/\d+\/index.html/;
 	const REGEXP_MATCH_MANIFEST = /manifest\.json$/;
 	const CHARSET_UTF8 = ";charset=utf-8";
+	const MAX_APPENDED_DATA_SIZE = 1024 * 1024;
 	const DAMAGED_DATA_ERRORS = ["Invalid CRC32", "Invalid compressed data", "Invalid uncompressed size", "Invalid authentication code"];
 	const REGEXP_ESCAPE = /([{}()^$&.*?/+|[\\\\]|\]|-)/g;
 	let zipReader;
@@ -87,8 +88,12 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 			}
 			reader = new zip.BlobReader(content);
 		}
-		zipReader = new zip.ZipReader(reader, Object.assign({ maxAppendedDataSize: Infinity }, zipOptions));
-		entries = await zipReader.getEntries();
+		zipReader = new zip.ZipReader(reader, zipOptions);
+		try {
+			entries = await zipReader.getEntries();
+		} catch {
+			entries = await zipReader.getEntries({ maxAppendedDataSize: MAX_APPENDED_DATA_SIZE });
+		}
 	}
 	entries = entries.filter(entry => entry.filename != "page.pdf" && !entry.directory);
 	if (aliases) {
