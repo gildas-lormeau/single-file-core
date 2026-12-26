@@ -76,7 +76,8 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 	const CHARSET_UTF8 = ";charset=utf-8";
 	const MAX_APPENDED_DATA_SIZE = 1024 * 1024;
 	const DAMAGED_DATA_ERRORS = ["Invalid CRC32", "Invalid compressed data", "Invalid uncompressed size", "Invalid authentication code"];
-	const REGEXP_ESCAPE = /([{}()^$&.*?/+|[\\\\]|\]|-)/g;
+	const REGEXP_REFERENCE_START = /(?:[\s"'(,;]|[\s"'][\w:.-]+=)$/;
+	const REFERENCE_START_LENGTH = 64;
 	let zipReader;
 	if (!entries) {
 		let reader;
@@ -198,7 +199,7 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 							if (textContent.includes(relativeFilename)) {
 								parentResources.push(resource.filename);
 								if (innerResource.textContent === undefined) {
-									textContent = replaceAll(textContent, relativeFilename, content);
+									textContent = replaceReferences(textContent, relativeFilename, content);
 								}
 							}
 						}
@@ -221,7 +222,7 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 							const position = textContent.indexOf(relativeFilename);
 							if (position != -1) {
 								innerResource.content = await getContent(innerResource);
-								textContent = replaceAll(textContent, relativeFilename, innerResource.content);
+								textContent = replaceReferences(textContent, relativeFilename, innerResource.content);
 							}
 						}
 					}
@@ -268,13 +269,19 @@ async function extract(content, { password, prompt = () => { }, zipOptions = { u
 		return ("data:" + (blob.type || "application/octet-stream") + ";base64," + btoa(content)).replace(CHARSET_UTF8, "");
 	}
 
-	function replaceAll(string, search, replacement) {
-		if (typeof string.replaceAll == "function") {
-			return string.replaceAll(search, replacement);
-		} else {
-			const searchRegExp = new RegExp(search.replace(REGEXP_ESCAPE, "\\$1"), "g");
-			return string.replace(searchRegExp, replacement);
+	function replaceReferences(textContent, filename, content) {
+		let result = "";
+		let offset = 0;
+		let position = textContent.indexOf(filename);
+		while (position != -1) {
+			const referenceStart = textContent.substring(position - REFERENCE_START_LENGTH, position);
+			if (referenceStart.match(REGEXP_REFERENCE_START)) {
+				result += textContent.substring(offset, position) + content;
+				offset = position + filename.length;
+			}
+			position = textContent.indexOf(filename, position + filename.length);
 		}
+		return result + textContent.substring(offset);
 	}
 
 	function sortByFilenameLengthDec(resourceLeft, resourceRight) {

@@ -35,6 +35,11 @@
 // `>` in between. On 2026-10-04 a bootstrap 33 bytes longer moved the central directory to offset
 // 0x5A3C, and the element rung pages lost their data. So the contents of the raw text elements are
 // cut out before happy-dom parses the page and put back as their text afterwards.
+//
+// Comments have the same trouble: `<!--x<W` followed by two NULs loses the comment and the rest of
+// the page, where Chromium, Firefox and WebKit keep them. On 2026-12-26 a shorter bootstrap put an
+// entry at offset 0x573C, and the comment rung page lost its data in one run out of two, the order of
+// the entries not being fixed. So the contents of the comments are cut out as well.
 /* global clearTimeout */
 import "./dom-stub.js";
 import { Window } from "npm:happy-dom@21.0.4";
@@ -48,7 +53,7 @@ const window = new Window();
 const DECODER = new TextDecoder("windows-1252");
 const LOCAL_HEADER = "PK\x03\x04";
 const RAW_TEXT_ELEMENTS = ["script", "style", "xmp", "iframe", "noembed", "noframes"];
-const REGEXP_RAW_TEXT_ELEMENT = new RegExp("(<(" + RAW_TEXT_ELEMENTS.join("|") + ")(?:[\\s/][^>]*)?>)([\\s\\S]*?)(</\\2(?=[\\s/>]))", "gi");
+const REGEXP_RAW_TEXT_ELEMENT = new RegExp("(<(" + RAW_TEXT_ELEMENTS.join("|") + ")(?:[\\s/][^>]*)?>)([\\s\\S]*?)(</\\2(?=[\\s/>]))|(<!--)([\\s\\S]*?)(-->)", "gi");
 const RAW_TEXT_PLACEHOLDER = "sfz-harness-raw-text-";
 const REGEXP_RAW_TEXT_PLACEHOLDER = new RegExp(RAW_TEXT_PLACEHOLDER + "(\\d+)\\.", "g");
 const PDF = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
@@ -77,9 +82,9 @@ function bootstrapOf(text) {
 
 function parseHTML(text) {
 	const contents = [];
-	const source = text.replace(REGEXP_RAW_TEXT_ELEMENT, (_, startTag, tagName, content, endTag) => {
-		contents.push(content);
-		return startTag + RAW_TEXT_PLACEHOLDER + (contents.length - 1) + "." + endTag;
+	const source = text.replace(REGEXP_RAW_TEXT_ELEMENT, (_, startTag, tagName, content, endTag, commentStart, comment, commentEnd) => {
+		contents.push(commentStart ? comment : content);
+		return (startTag || commentStart) + RAW_TEXT_PLACEHOLDER + (contents.length - 1) + "." + (endTag || commentEnd);
 	});
 	const document = new window.DOMParser().parseFromString(source, "text/html");
 	const restore = value => value.replace(REGEXP_RAW_TEXT_PLACEHOLDER, (_, index) => contents[index]);

@@ -1478,10 +1478,13 @@ lists, `style` attributes and elements, `url()` and `@import`. An absolute URL, 
 URL or a fragment is not a reference to an entry, and neither is a relative URL that
 names none: the reader leaves it as it is.
 
-The reference extractor does not parse for this. It replaces the text of each entry name,
-relative to the directory of the entry being rewritten, wherever it occurs in the
-`index.html` entries and in the `stylesheet_<n>.css` entries, and it does not rewrite
-scripts. That is enough for the names above and for nothing else: an archive with
+The reference extractor does not parse for this. It looks for each entry name, relative to
+the directory of the entry being rewritten, in the text of the `index.html` and
+`stylesheet_<n>.css` entries, and replaces it where a URL can begin: after white space, a
+quote, `(`, `,`, the `;` of a character reference or the `=` of an attribute. A longer
+address that ends with the name, `https://example.com/my-images/1.png`, is left alone. It
+does not rewrite scripts. A name that stands by itself in the visible text of the page is
+still replaced, a defect that a reader parsing the page does not have. An archive with
 percent-encoded, `./` or `..` references needs a bootstrap that resolves them.
 
 A page opened on `file:` can show its frames in documents that have an origin of their own
