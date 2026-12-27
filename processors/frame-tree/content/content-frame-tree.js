@@ -84,6 +84,9 @@ const TIMEOUT_TYPES = ["requestTimeouts", "responseTimeouts", "frameTimeouts"];
 const TIMEOUT_INIT_RESPONSE_MESSAGE = 10000;
 const TOP_WINDOW_ID = "0";
 const WINDOW_ID_SEPARATOR = ".";
+const SESSION_ID_LENGTH = 32;
+const FRAME_TOKEN_LENGTH = 4;
+const MAX_PENDING_MESSAGES = 1000;
 const TOP_WINDOW = globalThis.window == globalThis.top;
 
 const browser = globalThis.browser;
@@ -108,8 +111,7 @@ if (TOP_WINDOW) {
 				initResponse(message);
 				return Promise.resolve({});
 			} else if (message.method == ACK_INIT_REQUEST_MESSAGE) {
-				clearFrameTimeout("requestTimeouts", message.sessionId, message.windowId);
-				createFrameResponseTimeout(message.sessionId, message.windowId);
+				acknowledgeRequest(message);
 				return Promise.resolve({});
 			} else if (message.method == GET_OPTIONS_MESSAGE) {
 				const session = sessions.get(message.sessionId);
@@ -141,11 +143,14 @@ async function onMessage(event) {
 		event.preventDefault();
 		event.stopPropagation();
 		const message = JSON.parse(event.data.substring(MESSAGE_PREFIX.length));
+		if (!testMessageSource(message, event.source)) {
+			return;
+		}
 		if (message.method == INIT_REQUEST_MESSAGE) {
 			if (event.source) {
-				sendMessage(event.source, { method: ACK_INIT_REQUEST_MESSAGE, windowId: message.windowId, sessionId: message.sessionId });
+				sendMessage(event.source, { method: ACK_INIT_REQUEST_MESSAGE, windowId: message.windowId, sessionId: message.sessionId, token: message.token });
 			}
-			if (!TOP_WINDOW && testFirstRequest(message.sessionId)) {
+			if (!TOP_WINDOW && testFirstRequest(message)) {
 				globalThis.stop();
 				if (!message.options && RUNTIME_MESSAGING) {
 					message.options = await getOptions(message.sessionId);
@@ -159,8 +164,7 @@ async function onMessage(event) {
 				}
 			}
 		} else if (message.method == ACK_INIT_REQUEST_MESSAGE) {
-			clearFrameTimeout("requestTimeouts", message.sessionId, message.windowId);
-			createFrameResponseTimeout(message.sessionId, message.windowId);
+			acknowledgeRequest(message);
 		} else if (message.method == CLEANUP_REQUEST_MESSAGE) {
 			cleanupRequest(message);
 		} else if (message.method == INIT_RESPONSE_MESSAGE && sessions.get(message.sessionId)) {
@@ -168,6 +172,27 @@ async function onMessage(event) {
 			port.onmessage = event => initResponse(event.data);
 		}
 	}
+}
+
+function testMessageSource({ method }, source) {
+	if (method == INIT_REQUEST_MESSAGE || method == CLEANUP_REQUEST_MESSAGE) {
+		return testAncestorWindow(source, globalThis.window);
+	} else if (method == ACK_INIT_REQUEST_MESSAGE) {
+		return testAncestorWindow(globalThis.window, source);
+	} else {
+		return !RUNTIME_MESSAGING;
+	}
+}
+
+function testAncestorWindow(ancestorWindow, descendantWindow) {
+	let currentWindow = descendantWindow;
+	while (currentWindow && currentWindow != currentWindow.parent) {
+		currentWindow = currentWindow.parent;
+		if (currentWindow == ancestorWindow) {
+			return true;
+		}
+	}
+	return false;
 }
 
 function getAsync(options) {
@@ -211,7 +236,11 @@ function cleanup(sessionId) {
 }
 
 function getNewSessionId() {
-	return globalThis.crypto.getRandomValues(new Uint32Array(32)).join("");
+	return getRandomToken(SESSION_ID_LENGTH);
+}
+
+function getRandomToken(length) {
+	return globalThis.crypto.getRandomValues(new Uint32Array(length)).join("");
 }
 
 function getFrameOptions(options) {
@@ -275,12 +304,29 @@ function cleanupRequest(message) {
 }
 
 function initResponse(message) {
+	const session = sessions.get(message.sessionId);
+	if (session) {
+		const windowIds = message.frames.map(({ windowId }) => windowId);
+		if (message.requestedFrameId) {
+			windowIds.push(message.requestedFrameId);
+		}
+		if (windowIds.every(windowId => testFrameToken(session, windowId, message.token))) {
+			processInitResponse(message);
+		} else {
+			addPendingMessage(session, message);
+		}
+	}
+}
+
+function processInitResponse(message) {
 	message.frames.forEach(frameData => clearFrameTimeout("responseTimeouts", message.sessionId, frameData.windowId));
 	const windowData = sessions.get(message.sessionId);
 	if (windowData) {
 		if (message.requestedFrameId) {
 			windowData.requestedFrameId = message.requestedFrameId;
 		}
+		const frameTokens = message.frames.filter(({ token }) => token);
+		frameTokens.forEach(({ windowId, token }) => registerFrameToken(windowData, windowId, token));
 		message.frames.forEach(messageFrameData => {
 			let frameData = windowData.frames.find(frameData => messageFrameData.windowId == frameData.windowId);
 			if (!frameData) {
@@ -327,8 +373,12 @@ function initResponse(message) {
 				windowData.resolve(windowData.frames);
 			}
 		}
+		if (frameTokens.length) {
+			processPendingMessages(windowData);
+		}
 	}
 }
+
 function processFrames(doc, options, parentWindowId, sessionId, waitForFrames) {
 	const frameElements = getFrames(doc);
 	markHiddenFrames(frameElements, options);
@@ -340,20 +390,22 @@ function processFrames(doc, options, parentWindowId, sessionId, waitForFrames) {
 
 function processFramesAsync(doc, frameElements, options, parentWindowId, sessionId, waitForFrames) {
 	const frames = [];
-	let requestTimeouts;
-	if (sessions.get(sessionId)) {
-		requestTimeouts = sessions.get(sessionId).requestTimeouts;
-	} else {
-		requestTimeouts = {};
-		sessions.set(sessionId, { requestTimeouts });
+	const tokens = new Map();
+	if (!sessions.get(sessionId)) {
+		sessions.set(sessionId, { requestTimeouts: {} });
 	}
+	const session = sessions.get(sessionId);
+	const { requestTimeouts } = session;
 	frameElements.forEach((frameElement, frameIndex) => {
 		if (isHiddenFrame(frameElement)) {
 			return;
 		}
 		const windowId = parentWindowId + WINDOW_ID_SEPARATOR + frameIndex;
 		frameElement.setAttribute(helper.WIN_ID_ATTRIBUTE_NAME, windowId);
-		frames.push({ windowId });
+		const token = getRandomToken(FRAME_TOKEN_LENGTH);
+		tokens.set(windowId, token);
+		registerFrameToken(session, windowId, token);
+		frames.push({ windowId, token });
 	});
 	sendInitResponse({ frames, sessionId, requestedFrameId: getRequestedFrameId(doc) && parentWindowId });
 	frameElements.forEach((frameElement, frameIndex) => {
@@ -362,7 +414,7 @@ function processFramesAsync(doc, frameElements, options, parentWindowId, session
 		}
 		const windowId = parentWindowId + WINDOW_ID_SEPARATOR + frameIndex;
 		try {
-			sendMessage(frameElement.contentWindow, { method: INIT_REQUEST_MESSAGE, windowId, sessionId, options: RUNTIME_MESSAGING ? undefined : options, scrolling: frameElement.scrolling, waitForFrames });
+			sendMessage(frameElement.contentWindow, { method: INIT_REQUEST_MESSAGE, windowId, sessionId, token: tokens.get(windowId), options: RUNTIME_MESSAGING ? undefined : options, scrolling: frameElement.scrolling, waitForFrames });
 			// eslint-disable-next-line no-unused-vars
 		} catch (error) {
 			// ignored
@@ -440,7 +492,7 @@ function clearFrameTimeout(type, sessionId, windowId) {
 function createFrameTimeout(sessionId, windowId) {
 	const session = sessions.get(sessionId);
 	if (session && session.frameTimeouts && session.resolve) {
-		session.frameTimeouts[windowId] = globalThis.setTimeout(() => initResponse({ frames: [{ windowId, processed: true }], sessionId }), TIMEOUT_FRAME_MESSAGE);
+		session.frameTimeouts[windowId] = globalThis.setTimeout(() => processInitResponse({ frames: [{ windowId, processed: true }], sessionId }), TIMEOUT_FRAME_MESSAGE);
 	}
 }
 
@@ -455,15 +507,72 @@ function clearFrameTimeouts(sessionId) {
 	}
 }
 
-function testFirstRequest(sessionId) {
+function testFirstRequest({ sessionId, token }) {
 	let session = sessions.get(sessionId);
 	if (!session) {
 		session = { requestTimeouts: {} };
 		sessions.set(sessionId, session);
 	}
 	const firstRequest = !session.requested;
-	session.requested = true;
+	if (firstRequest) {
+		session.requested = true;
+		session.token = token;
+	}
 	return firstRequest;
+}
+
+function acknowledgeRequest(message) {
+	const session = sessions.get(message.sessionId);
+	if (session) {
+		if (testFrameToken(session, message.windowId, message.token)) {
+			clearFrameTimeout("requestTimeouts", message.sessionId, message.windowId);
+			createFrameResponseTimeout(message.sessionId, message.windowId);
+		} else {
+			addPendingMessage(session, message);
+		}
+	}
+}
+
+function registerFrameToken(session, windowId, token) {
+	if (!session.frameTokens) {
+		session.frameTokens = new Map();
+	}
+	const tokens = session.frameTokens.get(windowId) || new Set();
+	tokens.add(token);
+	session.frameTokens.set(windowId, tokens);
+}
+
+function testFrameToken({ frameTokens }, windowId, token) {
+	let currentWindowId = String(windowId);
+	while (frameTokens && token && currentWindowId) {
+		const tokens = frameTokens.get(currentWindowId);
+		if (tokens && tokens.has(token)) {
+			return true;
+		}
+		currentWindowId = currentWindowId.substring(0, currentWindowId.lastIndexOf(WINDOW_ID_SEPARATOR));
+	}
+	return false;
+}
+
+function addPendingMessage(session, message) {
+	if (!session.pendingMessages) {
+		session.pendingMessages = [];
+	}
+	if (session.pendingMessages.length < MAX_PENDING_MESSAGES) {
+		session.pendingMessages.push(message);
+	}
+}
+
+function processPendingMessages(session) {
+	const pendingMessages = session.pendingMessages || [];
+	session.pendingMessages = [];
+	pendingMessages.forEach(message => {
+		if (message.method == ACK_INIT_REQUEST_MESSAGE) {
+			acknowledgeRequest(message);
+		} else {
+			initResponse(message);
+		}
+	});
 }
 
 function createFrameResponseTimeout(sessionId, windowId) {
@@ -538,7 +647,13 @@ function cleanupFrames(frameElements, parentWindowId, sessionId) {
 }
 
 function sendInitResponse(message) {
+	if (TOP_WINDOW) {
+		processInitResponse(message);
+		return;
+	}
+	const session = sessions.get(message.sessionId);
 	message.method = INIT_RESPONSE_MESSAGE;
+	message.token = session && session.token;
 	try {
 		top.singlefile.processors.frameTree.initResponse(message);
 		// eslint-disable-next-line no-unused-vars

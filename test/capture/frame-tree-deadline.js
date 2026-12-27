@@ -65,12 +65,12 @@ let failed = false;
 	await settle();
 	const request = postedMessages.map(parseMessage).find(message => message.method == INIT_REQUEST);
 	check("the frame of the page is asked", request && request.windowId, "0.0");
-	const sessionId = request.sessionId;
+	const { sessionId, token } = request;
 	const prefix = postedMessages[0].substring(0, postedMessages[0].indexOf("{"));
 	// the frame acknowledges, announces a frame of its own, then answers
-	messageListener({ data: prefix + JSON.stringify({ method: ACK_INIT_REQUEST, windowId: "0.0", sessionId }), preventDefault() { }, stopPropagation() { } });
-	frameTree.initResponse({ frames: [{ windowId: "0.0.0" }], sessionId });
-	frameTree.initResponse({ frames: [{ windowId: "0.0", content: "frame content", processed: true }], sessionId });
+	messageListener({ data: prefix + JSON.stringify({ method: ACK_INIT_REQUEST, windowId: "0.0", sessionId, token }), source: frameElements[0].contentWindow, preventDefault() { }, stopPropagation() { } });
+	frameTree.initResponse({ frames: [{ windowId: "0.0.0" }], sessionId, token });
+	frameTree.initResponse({ frames: [{ windowId: "0.0", content: "frame content", processed: true }], sessionId, token });
 	await settle();
 	check("the capture waits for the frame inside the frame", frames, undefined);
 	check("the timers of the frame that answered are cleared", pendingDelays(), [13000]);
@@ -123,6 +123,7 @@ function createFrameElement() {
 	const attributes = new Map();
 	return {
 		contentWindow: {
+			parent: globalThis,
 			postMessage(message) {
 				postedMessages.push(message);
 			}

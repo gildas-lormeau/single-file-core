@@ -59,6 +59,7 @@ const parentWindow = {
 	}
 };
 
+globalThis.parent = parentWindow;
 await import("./../../processors/frame-tree/content/content-frame-tree.js");
 const { MESSAGE_PREFIX } = await import("./../../core/helper.js");
 
