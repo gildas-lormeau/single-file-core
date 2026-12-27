@@ -31,6 +31,7 @@ import {
 import { serialize as serializeSrcset } from "./../../vendor/html-srcset-parser.js";
 import { getNestedChildren } from "./../../modules/css-nested-rules.js";
 import { decodeName } from "./../../modules/css-identifier.js";
+import { getAttributes } from "./../../modules/element-properties.js";
 
 const DATA_URI_PREFIX = "data:";
 const ABOUT_BLANK_URI = "about:blank";
@@ -1629,7 +1630,7 @@ function testSVGFragmentElement(element) {
 
 function removeScriptAttributes(element) {
 	const animationElement = testAnimationElement(element);
-	Array.from(element.attributes).forEach(attribute => {
+	getAttributes(element).forEach(attribute => {
 		const localName = attribute.localName || attribute.name;
 		const attributeName = localName.toLowerCase();
 		if (attribute.value && REGEXP_EVENT_ATTRIBUTE_NAME.test(attributeName)) {

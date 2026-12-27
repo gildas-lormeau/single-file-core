@@ -21,6 +21,8 @@
  *   Source.
  */
 
+import { getAttributes } from "./element-properties.js";
+
 const VOID_TAG_NAMES = ["AREA", "BASE", "BASEFONT", "BGSOUND", "BR", "COL", "EMBED", "FRAME", "HR", "IMG", "INPUT", "KEYGEN", "LINK", "META", "PARAM", "SOURCE", "TRACK", "WBR"];
 const HTML_PARSER_NAMESPACE_URIS = ["http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
 const HTML_NAMESPACE_URI = "http://www.w3.org/1999/xhtml";
@@ -149,12 +151,13 @@ function serializeProcessingInstructionNode(processingInstructionNode, ambiguous
 
 function serializeElement(element, compressHTML, omittedEndTagElements, ambiguousContext) {
 	const tagName = getTagName(element);
+	const attributes = getAttributes(element);
 	ambiguousContext = ambiguousContext || element.namespaceURI != HTML_NAMESPACE_URI || tagName == "SELECT";
 	const omittedStartTag = compressHTML && OMITTED_START_TAGS.find(omittedStartTag => tagName == getTagName(omittedStartTag) && omittedStartTag.accept(element));
 	let content = "";
-	if (!omittedStartTag || element.attributes.length) {
+	if (!omittedStartTag || attributes.length) {
 		content = "<" + tagName.toLowerCase();
-		Array.from(element.attributes).forEach(attribute => content += serializeAttribute(attribute, compressHTML, ambiguousContext));
+		attributes.forEach(attribute => content += serializeAttribute(attribute, compressHTML, ambiguousContext));
 		content += ">";
 	}
 	if (LEADING_NEWLINE_TAGS.includes(tagName) && element.firstChild && element.firstChild.nodeType == Node_TEXT_NODE && element.firstChild.textContent.startsWith("\n")) {

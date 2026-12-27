@@ -31,6 +31,7 @@ import {
 	cssTree
 } from "./processor-helper.js";
 import { getReservedResourceNames, isReservedResourceIndex } from "./lib/resource-names.js";
+import { getAttributes, getStyle } from "./../modules/element-properties.js";
 
 const DEBUG = false;
 
@@ -1185,7 +1186,7 @@ class Processor {
 
 		function getReferencedIds(element) {
 			const ids = [];
-			Array.from(element.attributes).forEach(({ name, value }) => {
+			getAttributes(element).forEach(({ name, value }) => {
 				if (SVG_REFERENCE_ATTRIBUTE_NAMES.includes(name)) {
 					ids.push(...getFragmentIds(value));
 				} else if (ID_LIST_ATTRIBUTE_NAMES.includes(name)) {
@@ -1263,7 +1264,7 @@ class Processor {
 
 		function setHiddenNodeStyle(node, style = HIDDEN_NODE_STYLE) {
 			if (node.closest("template") || REGEXP_IMPORTANT_PRIORITY.test(node.getAttribute("style") || "")) {
-				style.forEach(([propertyName, value]) => node.style.setProperty(propertyName, value, "important"));
+				style.forEach(([propertyName, value]) => getStyle(node).setProperty(propertyName, value, "important"));
 			} else {
 				node.classList.add(HIDDEN_NODE_CLASS_NAME);
 			}
@@ -1271,7 +1272,7 @@ class Processor {
 
 		function setOutOfFlowStyle(node, outOfFlow) {
 			if (outOfFlow) {
-				node.style.setProperty("position", "absolute", "important");
+				getStyle(node).setProperty("position", "absolute", "important");
 			}
 		}
 
@@ -1474,7 +1475,7 @@ class Processor {
 				const originalElement = templateElement.content.firstChild;
 				if (originalElement) {
 					if (originalElement.hasAttributes()) {
-						Array.from(originalElement.attributes).forEach(attribute => {
+						getAttributes(originalElement).forEach(attribute => {
 							try {
 								placeHolderElement.setAttribute(attribute.name, attribute.value);
 								// eslint-disable-next-line no-unused-vars
@@ -1698,10 +1699,11 @@ class Processor {
 		this.stats.set("discarded", "hidden elements", removedElements.length);
 		this.stats.set("processed", "hidden elements", removedElements.length);
 		const classedElements = Array.from(hiddenElements).filter(element => {
-			if (element.style.getPropertyValue("display") == "none") {
+			const style = getStyle(element);
+			if (style.getPropertyValue("display") == "none") {
 				return false;
-			} else if (element.style.getPropertyPriority("display") == "important") {
-				element.style.setProperty("display", "none", "important");
+			} else if (style.getPropertyPriority("display") == "important") {
+				style.setProperty("display", "none", "important");
 				return false;
 			} else {
 				return !testHiddenByMarkup(element) && !(element.parentElement && element.parentElement.closest("[" + util.HIDDEN_CONTENT_ATTRIBUTE_NAME + "]"));
@@ -2565,7 +2567,7 @@ function cleanHiddenContent(element) {
 			childNode.remove();
 		}
 	});
-	Array.from(element.attributes).forEach(({ name }) => {
+	getAttributes(element).forEach(({ name }) => {
 		if (HIDDEN_CONTENT_REMOVED_ATTRIBUTE_NAMES.includes(name.toLowerCase()) || name.startsWith(SINGLE_FILE_ATTRIBUTE_PREFIX)) {
 			element.removeAttribute(name);
 		}

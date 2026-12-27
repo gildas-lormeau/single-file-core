@@ -23,6 +23,8 @@
 
 // Derived from the work of Kirill Maltsev - https://github.com/posthtml/htmlnano
 
+import { getAttributes } from "./element-properties.js";
+
 const noWhitespaceCollapseElements = ["SCRIPT", "STYLE", "PRE", "TEXTAREA"];
 
 // Source: https://www.w3.org/TR/html4/sgml/dtd.html#events (Generic Attributes)
@@ -150,7 +152,7 @@ function removeComments(node) {
 
 function removeEmptyAttributes(node) {
 	if (node.nodeType == Node_ELEMENT_NODE) {
-		Array.from(node.attributes).forEach(attribute => {
+		getAttributes(node).forEach(attribute => {
 			if (safeToRemoveAttrs.includes(attribute.name.toLowerCase())) {
 				const attributeValue = node.getAttribute(attribute.name);
 				if (attributeValue == "" || (attributeValue || "").match(REGEXP_ENDS_WHITESPACE)) {

@@ -35,6 +35,7 @@ import {
 	NESTING_TRACK_ID_ATTRIBUTE_NAME
 } from "./constants.js";
 import { fixInvalidNesting } from "./nesting-repair.js";
+import { getAttributes } from "./../modules/element-properties.js";
 import {
 	getValidFilename,
 	DEFAULT_REPLACED_CHARACTERS,
@@ -675,7 +676,7 @@ function getShadowRoots(element, shadowRoots = []) {
 function getNestingMarkerData(element) {
 	return encodeURIComponent(JSON.stringify({
 		tag: element.localName,
-		attributes: Array.from(element.attributes)
+		attributes: getAttributes(element)
 			.filter(attribute => attribute.name != NESTING_RECREATED_ATTRIBUTE_NAME)
 			.map(attribute => [attribute.name, attribute.value])
 	}));
