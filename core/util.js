@@ -69,9 +69,15 @@ const TRANSPORT_STREAM_PACKET_SIZE = 188;
 const ZIP_FILENAME_LENGTH_OFFSET = 26;
 const ZIP_FILENAME_OFFSET = 30;
 const USD_FILENAME_REGEXP = /\.usd[ac]?$/i;
+const CONTENT_TYPE_CSS = "text/css";
+const CONTENT_TYPE_VTT = "text/vtt";
+const REGEXP_MEDIA_CONTENT_TYPE = /^(?:(?:image|font|audio|video|model)\/|(?:application|binary)\/(?:octet-stream$|.*(?:font|opentype|mpegurl|mp4|ogg|dash)))/;
 const CONTENT_TYPES_HTML = ["text/html", "application/xhtml+xml"];
-const EXPECTED_TYPES_MEDIA = ["font", "image", "video", "audio", "model"];
+const REGEXP_SVG_CONTENT = /^[\s\u00ef\u00bb\u00bf]*(?:<svg|<[!?][^]*<svg)[\s>]/i;
+const SVG_SIGNATURE_MAX_LENGTH = 1024;
+const EXPECTED_TYPES_MEDIA = ["font", "image", "video", "audio", "model", "track"];
 const EXPECTED_TYPE_IMAGE = "image";
+const EXPECTED_TYPE_TRACK = "track";
 const EXPECTED_TYPE_DOCUMENT = "document";
 const EXPECTED_TYPE_SCRIPT = "script";
 const UTF8_ENCODING = "utf-8";
@@ -325,7 +331,7 @@ function getInstance(utilOptions) {
 		};
 		try {
 			const accept =(options.acceptHeaders && options.acceptHeaders[options.expectedType]) || "*/*";
-			const fetchOptions = { referrer: options.resourceReferrer, referrerPolicy: options.referrerPolicy || undefined, stylesheetURL: options.stylesheetURL || undefined, stylesheetReferrerPolicy: options.stylesheetReferrerPolicy || undefined, headers: { accept } };
+			const fetchOptions = { referrer: options.resourceReferrer, referrerPolicy: options.referrerPolicy || undefined, stylesheetURL: options.stylesheetURL || undefined, stylesheetReferrerPolicy: options.stylesheetReferrerPolicy || undefined, anonymous: !options.imageDisplayed && !testSameSite(resourceURL, options.documentURL), headers: { accept } };
 			let frameResponse;
 			if (options.frameId) {
 				try {
@@ -394,7 +400,7 @@ function getInstance(utilOptions) {
 			}
 		}
 		if (options.asBinary) {
-			if (!buffer.byteLength || (response.status >= 400 && options.expectedType != EXPECTED_TYPE_IMAGE) || (EXPECTED_TYPES_MEDIA.includes(options.expectedType) && CONTENT_TYPES_HTML.includes(contentType))) {
+			if (!buffer.byteLength || (response.status >= 400 && options.expectedType != EXPECTED_TYPE_IMAGE) || (EXPECTED_TYPES_MEDIA.includes(options.expectedType) && !guessedContentType && !testMediaContentType(resourceURL, options.expectedType, contentType, buffer))) {
 				setManifestOutcome(entry, MANIFEST_OUTCOME_REJECTED);
 				return getFetchResponse(resourceURL, options);
 			}
@@ -418,7 +424,7 @@ function getInstance(utilOptions) {
 				setManifestOutcome(entry, MANIFEST_OUTCOME_REJECTED);
 				return getFailedFetchResponse(resourceURL, options);
 			}
-			if (options.validateTextContentType && contentType && !contentType.startsWith(PREFIX_CONTENT_TYPE_TEXT)) {
+			if (options.validateTextContentType && contentType && contentType != CONTENT_TYPE_CSS && (!contentType.startsWith(PREFIX_CONTENT_TYPE_TEXT) || testCrossOrigin(resourceURL, options.documentURL))) {
 				setManifestOutcome(entry, MANIFEST_OUTCOME_REJECTED);
 				return getFetchResponse(resourceURL, options);
 			}
@@ -532,6 +538,30 @@ function getUTF8ScriptContent(data, ...charsets) {
 		}
 	}
 	return data;
+}
+
+function testMediaContentType(resourceURL, expectedType, contentType, buffer) {
+	if (CONTENT_TYPES_HTML.includes(contentType)) {
+		return false;
+	}
+	if (!HTTP_URL_TEST.test(resourceURL)) {
+		return true;
+	}
+	return expectedType != EXPECTED_TYPE_TRACK && (REGEXP_MEDIA_CONTENT_TYPE.test(contentType) ||
+		(expectedType == EXPECTED_TYPE_IMAGE && REGEXP_SVG_CONTENT.test(new TextDecoder("windows-1252").decode(buffer.slice(0, SVG_SIGNATURE_MAX_LENGTH)))));
+}
+
+function testSameSite(resourceURL, documentURL) {
+	if (HTTP_URL_TEST.test(resourceURL) && HTTP_URL_TEST.test(documentURL)) {
+		const { getSite } = modules.templateFormatter;
+		return getSite(new URL(resourceURL).hostname) == getSite(new URL(documentURL).hostname);
+	} else {
+		return !HTTP_URL_TEST.test(resourceURL);
+	}
+}
+
+function testCrossOrigin(resourceURL, documentURL) {
+	return HTTP_URL_TEST.test(resourceURL) && HTTP_URL_TEST.test(documentURL) && new URL(resourceURL).origin != new URL(documentURL).origin;
 }
 
 async function getFetchResponse(resourceURL, options, data, charset, contentType) {
@@ -682,6 +712,11 @@ function guessMIMEType(expectedType, buffer) {
 		}
 		if (compareBytes([0, 0, 0, 0, 255, 255, 255, 255, 255, 255], [0, 0, 0, 0, 102, 116, 121, 112, 51, 103])) {
 			return "audio/3gpp";
+		}
+	}
+	if (expectedType == EXPECTED_TYPE_TRACK) {
+		if (compareBytes([255, 255, 255, 255, 255, 255], [87, 69, 66, 86, 84, 84]) || compareBytes([255, 255, 255, 255, 255, 255, 255, 255, 255], [239, 187, 191, 87, 69, 66, 86, 84, 84])) {
+			return CONTENT_TYPE_VTT;
 		}
 	}
 	if (expectedType == "model") {

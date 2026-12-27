@@ -84,7 +84,7 @@ const REGEXP_VALUE_SLASHES = new RegExp(VALUE_SLASH + "+", "g");
 
 let regExpEmojis;
 
-export { formatFilename, evalTemplate };
+export { formatFilename, evalTemplate, getSite };
 
 async function formatFilename(content, doc, options) {
 	let filename = (await evalTemplate(options.filenameTemplate, options, content, doc)) || "";
@@ -581,6 +581,19 @@ function decodeEscapes(value, decodeValue) {
 		}
 		return result;
 	});
+}
+
+function getSite(hostname) {
+	if (REGEXP_IP_ADDRESS.test(hostname)) {
+		return hostname;
+	}
+	hostname = decodeHostname(hostname.replace(/\.$/, ""));
+	const suffix = getPublicSuffix(hostname);
+	if (!suffix) {
+		return hostname;
+	}
+	const domainName = hostname.substring(0, hostname.length - suffix.length - 1);
+	return domainName.substring(domainName.lastIndexOf(".") + 1) + "." + suffix;
 }
 
 function getPublicSuffix(hostname) {

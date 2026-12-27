@@ -463,6 +463,7 @@ class BatchRequest {
 		this.options = options;
 		this.indexResource = 0;
 		this.hostSlots = new Map();
+		this.displayedImageURLs = new Set((options.images || []).filter(({ naturalSize }) => naturalSize).map(({ currentSrc }) => removeURLHash(currentSrc)));
 		return Promise.all([...this.requests.keys()].map(requestKey => this.processRequest(requestKey)));
 	}
 
@@ -494,6 +495,7 @@ class BatchRequest {
 					maxResourceSizeEnabled: options.maxResourceSizeEnabled,
 					frameId: options.windowId,
 					documentURL: options.documentURL,
+					imageDisplayed: this.displayedImageURLs.has(removeURLHash(resourceURL)),
 					resourceReferrer: options.resourceReferrer,
 					referrerPolicy,
 					stylesheetURL,
@@ -2803,6 +2805,15 @@ function parsePageOptions(optionsElement) {
 			return options;
 		}
 		// eslint-disable-next-line no-unused-vars
+function removeURLHash(url = "") {
+	const indexHash = url.indexOf("#");
+	return indexHash == -1 ? url : url.substring(0, indexHash);
+}
+
+function testLocalPage(url) {
+	return REGEXP_LOCAL_PAGE_URL.test(url);
+}
+
 	} catch (error) {
 		// ignored
 	}
