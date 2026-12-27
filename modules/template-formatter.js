@@ -84,6 +84,9 @@ const REGEXP_VALUE_SLASHES = new RegExp(VALUE_SLASH + "+", "g");
 
 let regExpEmojis;
 
+const SLASH_LOOKALIKE = "／";
+const BACKSLASH_LOOKALIKE = "＼";
+
 export { formatFilename, evalTemplate, getSite };
 
 async function formatFilename(content, doc, options) {
@@ -437,13 +440,14 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			const variable = Object.hasOwn(variables, name) && variables[name];
 			if (variable) {
 				const dontReplaceVariableSlash = variable.dontReplaceSlash === undefined ? Boolean(dontReplaceSlash) : variable.dontReplaceSlash;
-				return getValue(variable.getter, dontReplaceVariableSlash, options.filenameReplacementCharacter, lengthData);
+				return getValue(variable.getter, dontReplaceVariableSlash, getSlashReplacement(options), lengthData);
 			} else {
 				return "";
 			}
 		}
 	});
-	return typeof value == "string" ? value.replace(REGEXP_VALUE_SLASHES, options.filenameReplacementCharacter) : value;
+	const slashReplacement = getSlashReplacement(options);
+	return typeof value == "string" ? value.replace(slashReplacement == SLASH_LOOKALIKE ? new RegExp(VALUE_SLASH, "g") : REGEXP_VALUE_SLASHES, slashReplacement) : value;
 
 	function addDateVariables(date, prefix = "") {
 		variables[prefix + "datetime-iso"] = { getter: () => date.toISOString() };
@@ -519,12 +523,20 @@ function testWordCharacter(character) {
 	return character !== undefined && !/[\s./]/.test(character);
 }
 
+// when the forbidden characters are replaced with their lookalikes (default table of the option "Replaced
+// characters", "\\" replaced with "＼"), each "/" of the values (title, date...) is replaced with its lookalike "／"
+// instead of the replacement character
+function getSlashReplacement(options) {
+	const replacementCharacters = options.filenameReplacementCharacters || [];
+	return replacementCharacters.includes(BACKSLASH_LOOKALIKE) ? SLASH_LOOKALIKE : options.filenameReplacementCharacter;
+}
+
 async function getValue(valueGetter, dontReplaceSlash, replacementCharacter, lengthData) {
 	const { maxLength, maxCharLength } = extractMaxLength(lengthData);
 	let value = await valueGetter();
 	value = value === undefined || value === null ? "" : String(value);
 	if (!dontReplaceSlash) {
-		value = value.replace(/\/+/g, replacementCharacter);
+		value = value.replace(replacementCharacter == SLASH_LOOKALIKE || replacementCharacter == VALUE_SLASH ? /\//g : /\/+/g, replacementCharacter);
 	}
 	if (maxLength) {
 		value = await truncateText(value, maxLength);
