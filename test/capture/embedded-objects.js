@@ -13,6 +13,7 @@ import "./dom.js";
 // now writes the media type of the SVG or PDF file it fetched in the `type` of an element that has
 // none, so that the element is recognised whatever its URL becomes.
 import { capture, captureArchive, html } from "./common.js";
+import * as helper from "../../core/helper.js";
 
 const PAGE_URL = "https://example.com/page.html";
 const SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"4\" height=\"4\"></svg>";
@@ -63,6 +64,65 @@ checkPage(await capture({ [PAGE_URL]: { body: saved } }, { url: PAGE_URL, conten
 	check("an archive writes the type of an object", doc.getElementById("k1").getAttribute("type"), "image/svg+xml");
 	check("an archive writes the type of an embed", doc.getElementById("k4").getAttribute("type"), "application/pdf");
 	check("an archive keeps a type of the page", doc.getElementById("k7").getAttribute("type"), "application/pdf");
+}
+
+{
+	// An image was removed as plugin content too, although browsers show it (seen on a probe page,
+	// Chromium and Firefox, 2026-12-27). It is recognised by its type, by the extension of its URL when
+	// it has none, never by the query string: Flash players were given the address of a picture there.
+	const PNG = "\u0089PNG\r\n\u001a\n";
+	const PNG_BYTES = Uint8Array.from(PNG, character => character.charCodeAt(0));
+	const PNG_DATA_URI = "data:image/png;base64," + btoa(PNG);
+	const page = html(
+		"<object id=\"r1\" data=\"/img/a.png\"></object><embed id=\"r2\" src=\"/img/a.PNG?v=1\"><object id=\"r3\" type=\"image/jpg\" data=\"/picture?id=1\"></object>" +
+		"<object id=\"r4\" data=\"" + PNG_DATA_URI + "\"></object>" +
+		"<embed id=\"d1\" src=\"/movie.swf?image=/img/a.png\"><embed id=\"d2\" type=\"application/x-shockwave-flash\" src=\"/img/a.png\"><embed id=\"d3\" src=\"/img/missing.png\">" +
+		// What is stored under the name of an image is an image: markup is never kept as one.
+		"<object id=\"m1\" data=\"/img/markup.png\"></object><object id=\"m2\" type=\"image/png\" data=\"data:text/html,run()\"></object><object id=\"m3\" type=\"image/png\" data=\"data:image/png,%3Cscript%3Erun()%3C/script%3E\"></object>");
+	const resources = {
+		[PAGE_URL]: { body: page },
+		"https://example.com/img/a.png": { body: PNG_BYTES, contentType: "image/png" },
+		"https://example.com/img/a.PNG?v=1": { body: PNG_BYTES, contentType: "image/png" },
+		"https://example.com/picture?id=1": { body: PNG_BYTES, contentType: "image/png" },
+		"https://example.com/img/markup.png": { body: "<script>run()</script>", contentType: "image/png" }
+	};
+	const checkImages = (content, suffix) => {
+		const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
+		const describe = id => {
+			const element = doc.getElementById(id);
+			return element && [element.getAttribute("data") || element.getAttribute("src"), element.getAttribute("type")];
+		};
+		check("an image is kept with its type" + suffix, ["r1", "r2", "r3", "r4"].map(describe), Array(4).fill([PNG_DATA_URI, "image/png"]));
+		check("control: a Flash movie and a missing image are removed" + suffix, ["d1", "d2", "d3"].map(describe), [null, null, null]);
+		check("markup is not kept as an image" + suffix, decodeAll(content).includes("run()"), false);
+	};
+	const content = await capture(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	checkImages(content, "");
+	checkImages(await capture({ [PAGE_URL]: { body: content } }, { url: PAGE_URL, content, blockScripts: true }), " (page saved twice)");
+	const archive = await captureArchive(resources, { url: PAGE_URL, content: page, blockScripts: true });
+	check("an archive stores the image and no markup", getFiles(archive).map(file => [file.text.includes("PNG"), file.text.includes("run()")]).filter(([image, markup]) => !image || markup), []);
+	check("an archive has the image", getFiles(archive).some(file => file.name.startsWith("images/") && file.text.includes("PNG")), true);
+	const blocked = await capture(resources, { url: PAGE_URL, content: page, blockScripts: true, blockImages: true });
+	check("control: a blocked image is removed", ["r1", "r2", "r3", "r4"].filter(id => blocked.includes("id=" + id) || blocked.includes("id=\"" + id)), []);
+}
+
+{
+	// What an <object> contains is displayed when its file is not. It was removed with the element. The
+	// element now loses `data` and `type`, which makes every browser display its content, unless the
+	// page was displaying the file: only a browser can tell, see embedded-images.test.js in
+	// single-file-cli.
+	const page = html(
+		"<object id=\"f1\" type=\"application/x-shockwave-flash\" data=\"/movie.swf\"><param name=\"a\"><p>content 1</p></object>" +
+		"<object id=\"f2\" type=\"image/png\" data=\"/img/missing.png\">content 2</object><object id=\"f3\" data=\"/img/missing.svg\">content 3</object>" +
+		"<object id=\"e1\" data=\"/movie.swf\"><param name=\"a\"> <embed src=\"/movie.swf\"></object>" +
+		"<object id=\"e2\" data=\"/movie.swf\" " + helper.DISPLAYED_OBJECT_ATTRIBUTE_NAME + ">content 4</object>");
+	const content = await capture({ ...RESOURCES, [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page });
+	const doc = new globalThis.DOMParser().parseFromString(content, "text/html");
+	check("an object without its file displays its content", ["f1", "f2", "f3"].map(id => {
+		const element = doc.getElementById(id);
+		return element && [element.hasAttribute("data"), element.hasAttribute("type"), element.textContent];
+	}), [1, 2, 3].map(index => [false, false, "content " + index]));
+	check("control: an object with no content, or which displayed its file, is removed", ["e1", "e2"].map(id => doc.getElementById(id)), [null, null]);
 }
 
 {

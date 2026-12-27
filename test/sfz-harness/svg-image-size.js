@@ -41,6 +41,7 @@ function element(namespaceURI, localName, attributes = {}) {
 	return {
 		namespaceURI,
 		localName,
+		tagName: localName.toUpperCase(),
 		getAttribute: name => values.has(name) ? values.get(name) : null,
 		setAttribute: (name, value) => values.set(name, String(value)),
 		size: () => (values.get("width") ?? "-") + "x" + (values.get("height") ?? "-")
@@ -59,6 +60,11 @@ check("an SVG image with a height is left alone", await resize(element(SVG_NAMES
 check("an SVG image with both is left alone", await resize(element(SVG_NAMESPACE, "image", { width: "300", height: "200" })), "300x200");
 check("feImage, fitted to its filter region, is left alone", await resize(element(SVG_NAMESPACE, "feImage")), "-x-");
 check("an HTML img is left alone", await resize(element(HTML_NAMESPACE, "img")), "-x-");
+// an <object> or an <embed> showing an image has the size of the image too; one dimension is enough,
+// the other follows the ratio of the image and a CSS rule still overrides both
+check("an unsized object gets the original width", await resize(element(HTML_NAMESPACE, "object")), "1200x-");
+check("an unsized embed gets the original width", await resize(element(HTML_NAMESPACE, "embed")), "1200x-");
+check("an object with a height is left alone", await resize(element(HTML_NAMESPACE, "object", { height: "300" })), "-x300");
 check("a call without an element still works", (await resizeImage({}, WEBP_DATA_URI, { imageReductionFactor: 2 })).startsWith("data:image/webp;base64,"), true);
 
 // the control for the first check: when the encoder cannot produce the type, the original image is

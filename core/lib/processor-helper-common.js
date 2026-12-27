@@ -98,6 +98,10 @@ const EMBEDDED_PDF_CONTENT_TYPE = "application/pdf";
 const EMBEDDED_SVG_EXTENSION = ".svg";
 const EMBEDDED_PDF_EXTENSION = ".pdf";
 const EMBEDDED_CONTENT_TYPES = [EMBEDDED_SVG_CONTENT_TYPE, EMBEDDED_PDF_CONTENT_TYPE];
+const REGEXP_EMBEDDED_IMAGE_CONTENT_TYPE = /^image\/(?!svg)/;
+const REGEXP_EMBEDDED_IMAGE_URL = /^[^?#]*\.(?:a?png|jpe?g|gif|webp|avif|bmp|ico|jxl|tiff?|hei[cf])(?:[?#]|$)/i;
+const EMBEDDED_IMAGE_EXTENSION = ".png";
+const EMPTY_OBJECT_SELECTOR = "object[data=\"data:,\"]:not([type=\"text/html\"])";
 const EMBEDDED_DATA_URI_SELECTOR = "object[data^=\"data:\" i], embed[src^=\"data:\" i]";
 const SVG_SCRIPT_ELEMENTS_SELECTOR = "script, iframe, frame, object, embed, meta, base, link, form";
 const SVG_LINK_ELEMENT_NAMES = ["a", "area"];
@@ -177,6 +181,8 @@ export {
 	setEmbeddedResourceType,
 	getDataURIContentType,
 	testEmbeddedElement,
+	testEmbeddedImageElement,
+	displayObjectFallback,
 	getScriptlessEmbeddedContent,
 	getScriptlessResourceContent,
 	removeScriptAttributes,
@@ -239,6 +245,8 @@ class ProcessorHelperCommon {
 		]);
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll(getTagSelector("object", getEmbeddedPDFSelectors("data"))), "data", baseURI, options, null, resources, false, batchRequest, styles));
 		resourcePromises.push(this.processAttribute(doc, doc.querySelectorAll(getTagSelector("embed", getEmbeddedPDFSelectors("src"))), "src", baseURI, options, null, resources, false, batchRequest, styles));
+		resourcePromises.push(this.processAttribute(doc, getEmbeddedImageElements(doc, "object[data]"), "data", baseURI, options, "image", resources, false, batchRequest, styles));
+		resourcePromises.push(this.processAttribute(doc, getEmbeddedImageElements(doc, "embed[src]"), "src", baseURI, options, "image", resources, true, batchRequest, styles));
 		if (options.blockScripts) {
 			resourcePromises.push(processEmbeddedDataURIs(doc));
 		}
@@ -255,6 +263,8 @@ class ProcessorHelperCommon {
 				imgElement.removeAttribute("src");
 			}
 		});
+		doc.querySelectorAll(EMPTY_OBJECT_SELECTOR).forEach(displayObjectFallback);
+		doc.querySelectorAll("[" + util.DISPLAYED_OBJECT_ATTRIBUTE_NAME + "]").forEach(element => element.removeAttribute(util.DISPLAYED_OBJECT_ATTRIBUTE_NAME));
 		if (options.saveFavicon) {
 			this.processShortcutIcons(doc);
 		}
@@ -1050,7 +1060,7 @@ function setEmbeddedResourceType(element, contentType, typeReplaced) {
 	if (testEmbeddedElement(element)) {
 		const type = getContentTypeName(contentType);
 		const elementType = element.getAttribute(TYPE_ATTRIBUTE_NAME);
-		if (EMBEDDED_CONTENT_TYPES.includes(type) && (!elementType || (typeReplaced && getContentTypeName(elementType) != type))) {
+		if ((EMBEDDED_CONTENT_TYPES.includes(type) || testEmbeddedImageContentType(type)) && (!elementType || (typeReplaced && getContentTypeName(elementType) != type))) {
 			element.setAttribute(TYPE_ATTRIBUTE_NAME, type);
 		}
 	}
@@ -1060,13 +1070,47 @@ function testEmbeddedElement(element) {
 	return EMBEDDED_TAG_NAMES.includes(element.tagName.toUpperCase());
 }
 
+function testEmbeddedImageElement(element) {
+	if (testEmbeddedElement(element)) {
+		const attributeName = getEmbeddedAttributeName(element);
+		const url = element.getAttribute(attributeName);
+		if (url && !element.matches(getEmbeddedResourceSelectors(attributeName).join(","))) {
+			const contentType = element.getAttribute(TYPE_ATTRIBUTE_NAME) || (isDataURL(url) && getDataURIContentType(url));
+			return contentType ? testEmbeddedImageContentType(contentType) : REGEXP_EMBEDDED_IMAGE_URL.test(url);
+		}
+	}
+	return false;
+}
+
+function testEmbeddedImageContentType(contentType) {
+	return REGEXP_EMBEDDED_IMAGE_CONTENT_TYPE.test(getContentTypeName(contentType));
+}
+
+function getEmbeddedImageElements(doc, selector) {
+	return Array.from(doc.querySelectorAll(selector)).filter(testEmbeddedImageElement);
+}
+
+function getEmbeddedAttributeName(element) {
+	return element.tagName.toUpperCase() == "OBJECT" ? "data" : "src";
+}
+
+function displayObjectFallback(element) {
+	const fallbackDisplayed = element.tagName.toUpperCase() == "OBJECT" && !element.hasAttribute(util.DISPLAYED_OBJECT_ATTRIBUTE_NAME) &&
+		Boolean(element.querySelector(":not(param)") || element.textContent.trim());
+	if (fallbackDisplayed) {
+		element.removeAttribute("data");
+		element.removeAttribute(TYPE_ATTRIBUTE_NAME);
+	}
+	return fallbackDisplayed;
+}
+
 function getContentTypeName(contentType) {
 	return (contentType || "").split(";")[0].trim().toLowerCase();
 }
 
 async function processEmbeddedDataURIs(doc) {
 	await Promise.all(Array.from(doc.querySelectorAll(EMBEDDED_DATA_URI_SELECTOR)).map(async element => {
-		const attributeName = element.tagName.toUpperCase() == "OBJECT" ? "data" : "src";
+		const attributeName = getEmbeddedAttributeName(element);
 		const dataURI = element.getAttribute(attributeName);
 		const content = await getScriptlessEmbeddedDataURI(dataURI);
 		if (content != dataURI) {
@@ -1095,6 +1139,8 @@ async function getScriptlessEmbeddedDataURI(dataURI) {
 			} else {
 				return DATA_URI_PREFIX + EMBEDDED_PDF_CONTENT_TYPE + (REGEXP_BASE64_DATA_URI.test(mediaType) ? DATA_URI_BASE64_SUFFIX : "") + content.substring(dataIndex) + hash;
 			}
+		} else if (testEmbeddedImageContentType(getDataURIContentType(content))) {
+			return dataURI;
 		}
 		// eslint-disable-next-line no-unused-vars
 	} catch (error) {
@@ -1118,6 +1164,8 @@ function getScriptlessEmbeddedContent(content, contentType) {
 		}
 	} else if (testPDFContent(bytes)) {
 		return { content, contentType: EMBEDDED_PDF_CONTENT_TYPE, extension: EMBEDDED_PDF_EXTENSION };
+	} else if (testEmbeddedImageContentType(contentType)) {
+		return { content, contentType, extension: util.getContentTypeExtension(getContentTypeName(contentType)) || EMBEDDED_IMAGE_EXTENSION };
 	}
 }
 
@@ -2099,6 +2147,8 @@ async function resizeImage(doc, dataURI, { imageReductionFactor, imageQuality },
 						if (element && isUnsizedSVGImage(element)) {
 							element.setAttribute("width", image.naturalWidth);
 							element.setAttribute("height", image.naturalHeight);
+						} else if (element && testUnsizedEmbeddedElement(element)) {
+							element.setAttribute("width", image.naturalWidth);
 						}
 					}
 				}
@@ -2153,6 +2203,10 @@ function isUnsizedSVGImage(element) {
 		element.localName == "image" &&
 		isAutoSize(element.getAttribute("width")) &&
 		isAutoSize(element.getAttribute("height"));
+}
+
+function testUnsizedEmbeddedElement(element) {
+	return testEmbeddedElement(element) && isAutoSize(element.getAttribute("width")) && isAutoSize(element.getAttribute("height"));
 }
 
 function isAutoSize(value) {

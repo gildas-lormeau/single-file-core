@@ -27,6 +27,8 @@ import {
 	getScriptlessResourceContent,
 	removeScriptAttributes,
 	testEventAnimation,
+	testEmbeddedImageElement,
+	displayObjectFallback,
 	getProcessorHelperClass,
 	cssTree
 } from "./processor-helper.js";
@@ -1431,10 +1433,14 @@ class Processor {
 		}
 		this.doc.querySelectorAll("meta[http-equiv=refresh], meta[disabled-http-equiv]").forEach(element => element.remove());
 		this.doc.querySelectorAll("meta[http-equiv=\"content-security-policy\"]").forEach(element => element.remove());
-		const objectElements = this.doc.querySelectorAll(DISCARDED_OBJECTS_SELECTOR);
+		const objectElements = Array.from(this.doc.querySelectorAll(DISCARDED_OBJECTS_SELECTOR)).filter(element => this.options.blockImages || !testEmbeddedImageElement(element)).reverse();
 		this.stats.set("discarded", "objects", objectElements.length);
 		this.stats.set("processed", "objects", objectElements.length);
-		objectElements.forEach(element => element.remove());
+		objectElements.forEach(element => {
+			if (!displayObjectFallback(element)) {
+				element.remove();
+			}
+		});
 		const replacedAttributeValue = this.doc.querySelectorAll("link[rel~=preconnect], link[rel~=prerender], link[rel~=dns-prefetch], link[rel~=preload], link[rel~=manifest], link[rel~=prefetch], link[rel~=modulepreload]");
 		replacedAttributeValue.forEach(element => {
 			const relValue = element
