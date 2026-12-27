@@ -81,6 +81,7 @@ const SELECTOR_SUPPORTS_SUFFIX = ")";
 const VENDOR_PREFIX = "-";
 const CUSTOM_PROPERTY_PREFIX = "--";
 const VAR_FUNCTION_TEST = /var\(/i;
+const RESOURCE_URL_TEST = /url\(\s*["']?(?!["'\s#]|data:)/i;
 const LAYER_NAME_SEPARATOR = ".";
 const LAYER_NAME_KEY_SEPARATOR = "\u0000";
 const CONTEXT_KEY_SEPARATOR = "|";
@@ -219,11 +220,11 @@ function process(doc, stylesheets, styles, options = {}) {
 	collectLayerOrder(stylesheets, docContext);
 	minifyRules(stylesheets, docContext);
 	computeCascade(docContext);
+	minifyShadowRootStylesheets(getShadowRootStylesheets(stylesheets), docContext);
 	if (!options.keepCustomProperties) {
-		removeUnusedCustomProperties(stylesheets, styles, docContext);
+		removeUnusedCustomProperties(stylesheets, styles, docContext, options.customPropertiesDeferred);
 	}
 	removeEmptyRules(stylesheets, docContext);
-	minifyShadowRootStylesheets(getShadowRootStylesheets(stylesheets), docContext);
 	return docContext.stats;
 }
 
@@ -1647,11 +1648,11 @@ function compareLayerNames(layersA, layersB, docContext) {
 // A name counts as read wherever it appears outside the property position: in the value of another
 // property, in a style attribute, in an at-rule prelude (@container style(), @property), in a stylesheet
 // of a shadow root, and transitively in the value of a custom property that is itself read
-function removeUnusedCustomProperties(stylesheets, styles, docContext) {
+function removeUnusedCustomProperties(stylesheets, styles, docContext, resourcesOnly) {
 	const usage = { references: new Set(), customValues: new Map(), removableDeclarations: [] };
 	stylesheets.forEach((stylesheetInfo, key) => {
 		if (stylesheetInfo.stylesheet && hasChildNodes(stylesheetInfo.stylesheet)) {
-			collectCustomPropertyUsage(stylesheetInfo.stylesheet.children, !stylesheetInfo.scoped && !key.urlNode, usage);
+			collectCustomPropertyUsage(stylesheetInfo.stylesheet.children, !key.urlNode, usage);
 		}
 	});
 	if (styles) {
@@ -1670,6 +1671,9 @@ function removeUnusedCustomProperties(stylesheets, styles, docContext) {
 			}
 		}
 	});
+	if (resourcesOnly) {
+		usage.customValues.forEach(values => values.forEach(value => collectCustomPropertyNames(value, name => usage.references.add(name))));
+	}
 	const pending = [...usage.references];
 	while (pending.length) {
 		const values = usage.customValues.get(pending.pop());
@@ -1683,7 +1687,7 @@ function removeUnusedCustomProperties(stylesheets, styles, docContext) {
 		}
 	}
 	usage.removableDeclarations.forEach(({ name, item, list }) => {
-		if (!usage.references.has(name)) {
+		if (!usage.references.has(name) && (!resourcesOnly || usage.customValues.get(name).every(value => RESOURCE_URL_TEST.test(value)))) {
 			list.remove(item);
 			docContext.stats.discardedCustomProperties++;
 		}

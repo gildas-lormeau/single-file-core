@@ -2221,7 +2221,7 @@ class Processor {
 				const value = element.getAttribute(attributeName);
 				return Boolean(value) && !value.startsWith("#");
 			}));
-		const stats = util.minifyCSSRules(this.doc, this.stylesheets, this.styles, { keepCustomProperties: keepCustomProperties || this.customPropertiesDeferred });
+		const stats = util.minifyCSSRules(this.doc, this.stylesheets, this.styles, { keepCustomProperties, customPropertiesDeferred: this.customPropertiesDeferred });
 		this.stats.set("processed", "CSS rules", stats.processed);
 		this.stats.set("discarded", "CSS rules", stats.discarded);
 		this.stats.set("discarded", "custom properties", stats.discardedCustomProperties);
@@ -2230,7 +2230,7 @@ class Processor {
 	removeUnusedCustomProperties() {
 		if (this.customPropertiesDeferred) {
 			const stats = util.removeUnusedCustomProperties(this.doc, this.stylesheets, this.styles);
-			this.stats.set("discarded", "custom properties", stats.discardedCustomProperties);
+			this.stats.add("discarded", "custom properties", stats.discardedCustomProperties);
 		}
 	}
 

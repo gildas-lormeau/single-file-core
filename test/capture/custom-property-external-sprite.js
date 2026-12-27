@@ -20,6 +20,7 @@ const LEGACY_SPRITE = "<svg xmlns=\"http://www.w3.org/2000/svg\"><symbol id=\"le
 const STYLE = "<style>:root { --base: green; --sprite-color: var(--base); --legacy-color: green; --unused: url(" + ICON_URL + "); --unread: blue }</style>";
 
 let failed = false;
+let iconRequests;
 
 {
 	const content = await capturePage("<svg width=\"40\" height=\"40\"><use href=\"" + SPRITE_URL + "#logo\"/></svg>" +
@@ -31,6 +32,18 @@ let failed = false;
 	check("the custom property read through xlink:href is kept", /--legacy-color:\s*green/.test(content), true);
 	check("a custom property nothing reads is still removed", content.includes("--unread"), false);
 	check("and so is one holding a resource", content.includes("--unused"), false);
+	// Waiting for the file meant fetching every resource declared that way: the LinkedIn feed, which
+	// takes its icons from another file, had 270 of them (2026-12-27). An SVG file can read a colour,
+	// a reference to a gradient or a property leading to one, not an image of the page: a property
+	// holding only the URL of a resource is removed before the fetches.
+	check("a resource nothing reads is not fetched", iconRequests, 0);
+}
+
+{
+	const content = await capturePage("<svg width=\"40\" height=\"40\"><use href=\"" + SPRITE_URL + "#logo\"/></svg><p>text</p>", "p { background: var(--used) } :root { --used: url(" + ICON_URL + "); --sprite-color: url(#gradient) }");
+	check("control: a resource the page reads is fetched", iconRequests, 1);
+	check("control: and kept", content.includes("--used"), true);
+	check("control: a reference to a gradient read by the file is kept", /--sprite-color:\s*url\("?#gradient/.test(content), true);
 }
 
 // The control: a reference inside the page is no reason to wait, and the page is pruned as before.
@@ -46,12 +59,13 @@ if (failed) {
 }
 console.log("OK");
 
-function capturePage(body) {
+function capturePage(body, style = "") {
+	iconRequests = 0;
 	return capture({
 		[SPRITE_URL]: { body: SPRITE, contentType: "image/svg+xml" },
 		[LEGACY_SPRITE_URL]: { body: LEGACY_SPRITE, contentType: "image/svg+xml" },
-		[ICON_URL]: { body: IMAGE, contentType: "image/png" }
-	}, { url: PAGE_URL, content: html(STYLE + body), removeUnusedStyles: true, blockScripts: true });
+		[ICON_URL]: { body: IMAGE, contentType: "image/png", onRequest: () => iconRequests++ }
+	}, { url: PAGE_URL, content: html(STYLE.replace("</style>", style + "</style>") + body), removeUnusedStyles: true, blockScripts: true });
 }
 
 function check(label, actual, expected) {
