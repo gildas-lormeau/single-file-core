@@ -72,10 +72,9 @@ const UNLINKED_IMAGE_TAG_NAMES = ["OBJECT", "EMBED"];
 const LINKED_IMAGES_CSP_SOURCES = " http: https:";
 const BASE64_DATA_URI_MARKER = ";base64,";
 const PNG_CONTENT_TYPE = "image/png";
-const SCRIPT_TAG_NAME = "script";
 const STYLE_TAG_NAME = "style";
 const CSS_CONTENT_TYPE = "text/css";
-const EVENT_ATTRIBUTE_NAME_PREFIX = "on";
+const REGEXP_EVENT_ATTRIBUTE_NAME = /^on[a-z]+$/;
 const JAVASCRIPT_URI_PROTOCOL = "javascript:";
 const DISABLED_SCRIPT_URI = "javascript:void(0)";
 const SCRIPT_URI_ATTRIBUTE_NAMES = ["href", "src", "action", "formaction", "data"];
@@ -102,6 +101,9 @@ const EMBEDDED_DATA_URI_SELECTOR = "object[data^=\"data:\" i], embed[src^=\"data
 const SVG_SCRIPT_ELEMENTS_SELECTOR = "script, iframe, frame, object, embed, meta, base, link, form";
 const SVG_LINK_ELEMENT_NAMES = ["a", "area"];
 const SVG_ANIMATION_ELEMENT_NAMES = ["animate", "set"];
+const SVG_ANIMATION_VALUE_ATTRIBUTE_NAMES = ["from", "to", "by", "values"];
+const SVG_FRAGMENT_ELEMENT_NAMES = ["a", "animate", "animateMotion", "animateTransform", "circle", "clipPath", "defs", "desc", "ellipse", "feBlend", "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting", "feDisplacementMap", "feDistantLight", "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR", "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology", "feOffset", "fePointLight", "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence", "filter", "g", "image", "line", "linearGradient", "marker", "mask", "metadata", "mpath", "path", "pattern", "polygon", "polyline", "radialGradient", "rect", "set", "stop", "style", "svg", "switch", "symbol", "text", "textPath", "title", "tspan", "use", "view"];
+const SVG_TEXT_ELEMENT_NAMES = ["desc", "metadata", "title"];
 const ANIMATION_TARGET_ATTRIBUTE_NAME = "attributeName";
 const XLINK_NAMESPACE = "http://www.w3.org/1999/xlink";
 const DATA_URI_PROTOCOL = "data:";
@@ -176,6 +178,8 @@ export {
 	testEmbeddedElement,
 	getScriptlessEmbeddedContent,
 	getScriptlessResourceContent,
+	removeScriptAttributes,
+	testEventAnimation,
 	getScriptlessEmbeddedDataURI,
 	getProcessorHelperCommonClass,
 	removeIgnoredPreludeRules,
@@ -1179,7 +1183,7 @@ function getScriptlessSVGContent(bytes, charset) {
 			const dataURIsRemoved = linkElements.has(element) || testLinkAnimation(element, linkElements, linkIds);
 			Array.from(element.attributes).forEach(attribute => {
 				const localName = attribute.localName || attribute.name;
-				if (localName.toLowerCase().startsWith(EVENT_ATTRIBUTE_NAME_PREFIX) || testScriptURIs(attribute.value, dataURIsRemoved)) {
+				if (REGEXP_EVENT_ATTRIBUTE_NAME.test(localName.toLowerCase()) || testScriptURIs(attribute.value, dataURIsRemoved)) {
 					element.removeAttributeNS(attribute.namespaceURI, localName);
 				}
 			});
@@ -1205,8 +1209,12 @@ function testLinkAnimation(element, linkElements, linkIds) {
 	return false;
 }
 
+function testAnimationElement(element) {
+	return SVG_ANIMATION_ELEMENT_NAMES.includes(String(element.localName).toLowerCase());
+}
+
 function testEventAnimation(element) {
-	return SVG_ANIMATION_ELEMENT_NAMES.includes(element.localName.toLowerCase()) && (element.getAttribute(ANIMATION_TARGET_ATTRIBUTE_NAME) || "").trim().toLowerCase().startsWith(EVENT_ATTRIBUTE_NAME_PREFIX);
+	return testAnimationElement(element) && REGEXP_EVENT_ATTRIBUTE_NAME.test((element.getAttribute(ANIMATION_TARGET_ATTRIBUTE_NAME) || "").trim().toLowerCase());
 }
 
 function testScriptURIs(value, dataURIsRemoved) {
@@ -1603,30 +1611,39 @@ function testPseudoElementPrecedes(item) {
 }
 
 function removeScripts(rootElement) {
-	if (rootElement.localName == SCRIPT_TAG_NAME) {
+	if (!testSVGFragmentElement(rootElement)) {
 		return false;
 	}
-	[rootElement, ...rootElement.querySelectorAll("*")].forEach(element => {
-		if (element.localName == SCRIPT_TAG_NAME) {
+	rootElement.querySelectorAll("*").forEach(element => {
+		if (!testSVGFragmentElement(element) || SVG_TEXT_ELEMENT_NAMES.includes(element.parentElement.localName) || testEventAnimation(element)) {
 			element.remove();
-		} else {
-			Array.from(element.attributes).forEach(attribute => {
-				const localName = attribute.localName || attribute.name;
-				const attributeName = localName.toLowerCase();
-				if (attributeName.startsWith(EVENT_ATTRIBUTE_NAME_PREFIX)) {
-					element.removeAttributeNS(attribute.namespaceURI, localName);
-				} else if (SCRIPT_URI_ATTRIBUTE_NAMES.includes(attributeName) && testScriptURI(attribute.value)) {
-					element.setAttributeNS(attribute.namespaceURI, attribute.name, DISABLED_SCRIPT_URI);
-				}
-			});
 		}
 	});
+	[rootElement, ...rootElement.querySelectorAll("*")].forEach(element => removeScriptAttributes(element));
 	return true;
+}
+
+function testSVGFragmentElement(element) {
+	return element.namespaceURI == SVG_NAMESPACE && SVG_FRAGMENT_ELEMENT_NAMES.includes(element.localName);
+}
+
+function removeScriptAttributes(element) {
+	const animationElement = testAnimationElement(element);
+	Array.from(element.attributes).forEach(attribute => {
+		const localName = attribute.localName || attribute.name;
+		const attributeName = localName.toLowerCase();
+		if (attribute.value && REGEXP_EVENT_ATTRIBUTE_NAME.test(attributeName)) {
+			element.removeAttributeNS(attribute.namespaceURI, localName);
+		} else if ((SCRIPT_URI_ATTRIBUTE_NAMES.includes(attributeName) && testScriptURI(attribute.value)) ||
+			(animationElement && SVG_ANIMATION_VALUE_ATTRIBUTE_NAMES.includes(attributeName) && testScriptURIs(attribute.value))) {
+			element.setAttributeNS(attribute.namespaceURI, attribute.name, DISABLED_SCRIPT_URI);
+		}
+	});
 }
 
 function testScriptURI(value) {
 	try {
-		return new URL(value).protocol == JAVASCRIPT_URI_PROTOCOL;
+		return new URL(value.trim()).protocol == JAVASCRIPT_URI_PROTOCOL;
 	} catch {
 		return false;
 	}

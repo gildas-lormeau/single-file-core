@@ -23,12 +23,14 @@
 
 import { getProcessorHelperClass as getHelperInlineClass, cssTree } from "./lib/processor-helper-inline.js";
 import { getProcessorHelperClass as getHelperClass } from "./lib/processor-helper.js";
-import { RESOURCE_URL_ATTRIBUTE_NAMES, getEmbeddedResourceSelectors, getScriptlessResourceContent } from "./lib/processor-helper-common.js";
+import { RESOURCE_URL_ATTRIBUTE_NAMES, getEmbeddedResourceSelectors, getScriptlessResourceContent, removeScriptAttributes, testEventAnimation } from "./lib/processor-helper-common.js";
 
 export {
 	RESOURCE_URL_ATTRIBUTE_NAMES,
 	getEmbeddedResourceSelectors,
 	getScriptlessResourceContent,
+	removeScriptAttributes,
+	testEventAnimation,
 	getProcessorHelperClass,
 	cssTree
 };

@@ -23,7 +23,12 @@
 
 const VOID_TAG_NAMES = ["AREA", "BASE", "BASEFONT", "BGSOUND", "BR", "COL", "EMBED", "FRAME", "HR", "IMG", "INPUT", "KEYGEN", "LINK", "META", "PARAM", "SOURCE", "TRACK", "WBR"];
 const HTML_PARSER_NAMESPACE_URIS = ["http://www.w3.org/1999/xhtml", "http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
-const FOREIGN_NAMESPACE_URIS = ["http://www.w3.org/2000/svg", "http://www.w3.org/1998/Math/MathML"];
+const HTML_NAMESPACE_URI = "http://www.w3.org/1999/xhtml";
+const REGEXP_TAG_OPEN = /<(?=[a-z/!?])/gi;
+const REGEXP_STYLE_TAG_OPEN = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|url\([^"')]*\)|<(?=[a-z/!?])/gi;
+const REGEXP_COMMENT_END = /--(!?)>/g;
+const REGEXP_COMMENT_ABRUPT_END = /^(?=-?>)/;
+const REGEXP_JSON_TYPE = /json/i;
 
 const Node_ELEMENT_NODE = 1;
 const Node_TEXT_NODE = 3;
@@ -82,68 +87,87 @@ function process(doc, compressHTML, omittedEndTagElements) {
 	return docTypeString + serialize(doc.documentElement, compressHTML, omittedEndTagElements);
 }
 
-function serialize(node, compressHTML, omittedEndTagElements) {
+function serialize(node, compressHTML, omittedEndTagElements, ambiguousContext) {
 	if (node.nodeType == Node_TEXT_NODE || node.nodeType == Node_CDATA_SECTION_NODE) {
-		return serializeTextNode(node);
+		return serializeTextNode(node, ambiguousContext);
 	} else if (node.nodeType == Node_COMMENT_NODE) {
-		return serializeCommentNode(node);
+		return serializeComment(node.textContent, ambiguousContext);
 	} else if (node.nodeType == Node_PROCESSING_INSTRUCTION_NODE) {
-		return serializeProcessingInstructionNode(node);
+		return serializeProcessingInstructionNode(node, ambiguousContext);
 	} else if (node.nodeType == Node_ELEMENT_NODE) {
-		return serializeElement(node, compressHTML, omittedEndTagElements);
+		return serializeElement(node, compressHTML, omittedEndTagElements, ambiguousContext);
 	} else {
 		return "";
 	}
 }
 
-function serializeTextNode(textNode) {
+function serializeTextNode(textNode, ambiguousContext) {
 	const parentNode = textNode.parentNode;
 	let parentTagName;
 	if (parentNode && parentNode.nodeType == Node_ELEMENT_NODE) {
 		parentTagName = getTagName(parentNode);
 	}
-	if (!parentTagName || (TEXT_NODE_TAGS.includes(parentTagName) && !FOREIGN_NAMESPACE_URIS.includes(parentNode.namespaceURI))) {
+	if (TEXT_NODE_TAGS.includes(parentTagName) && parentNode.namespaceURI == HTML_NAMESPACE_URI) {
+		const content = ambiguousContext ? neutralizeTags(textNode.textContent, parentNode, parentTagName) : textNode.textContent;
 		if (parentTagName == "SCRIPT" && (!parentNode.type || parentNode.type == "text/javascript")) {
-			return textNode.textContent.replace(/<\/(script)/gi, "<\\/$1");
+			return content.replace(/<\/(script)/gi, "<\\/$1");
 		}
 		if (parentTagName == "STYLE") {
-			return textNode.textContent.replace(/<\/(style)/gi, "<\\/$1");
+			return content.replace(/<\/(style)/gi, "<\\/$1");
 		}
-		return textNode.textContent;
+		return content;
 	} else {
 		return textNode.textContent.replace(/&/g, "&amp;").replace(/\u00a0/g, "&nbsp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 	}
 }
 
-function serializeCommentNode(commentNode) {
-	return "<!--" + commentNode.textContent + "-->";
+function neutralizeTags(content, element, tagName) {
+	if (tagName == "STYLE") {
+		return content.replace(REGEXP_STYLE_TAG_OPEN, match => match == "<" ? "< " : match.replace(REGEXP_TAG_OPEN, "\\3c "));
+	}
+	if (tagName == "SCRIPT") {
+		return REGEXP_JSON_TYPE.test(element.type) ? content.replace(REGEXP_TAG_OPEN, "\\u003c") : content;
+	}
+	return content.replace(REGEXP_TAG_OPEN, "< ");
 }
 
-function serializeProcessingInstructionNode(processingInstructionNode) {
+function serializeComment(content, ambiguousContext) {
+	if (ambiguousContext) {
+		content = content.replace(REGEXP_TAG_OPEN, "< ");
+	}
+	return "<!--" + content.replace(REGEXP_COMMENT_END, "--$1 >").replace(REGEXP_COMMENT_ABRUPT_END, " ") + "-->";
+}
+
+function serializeProcessingInstructionNode(processingInstructionNode, ambiguousContext) {
 	const data = processingInstructionNode.data;
 	const content = "?" + processingInstructionNode.target + (data ? " " + data : "") + "?";
 	if (content.includes(">")) {
-		return "<!--" + content.replace(/--(!?)>/g, "--$1 >") + "-->";
+		return serializeComment(content, ambiguousContext);
 	}
 	return "<" + content + ">";
 }
 
-function serializeElement(element, compressHTML, omittedEndTagElements) {
+function serializeElement(element, compressHTML, omittedEndTagElements, ambiguousContext) {
 	const tagName = getTagName(element);
+	ambiguousContext = ambiguousContext || element.namespaceURI != HTML_NAMESPACE_URI || tagName == "SELECT";
 	const omittedStartTag = compressHTML && OMITTED_START_TAGS.find(omittedStartTag => tagName == getTagName(omittedStartTag) && omittedStartTag.accept(element));
 	let content = "";
 	if (!omittedStartTag || element.attributes.length) {
 		content = "<" + tagName.toLowerCase();
-		Array.from(element.attributes).forEach(attribute => content += serializeAttribute(attribute, compressHTML));
+		Array.from(element.attributes).forEach(attribute => content += serializeAttribute(attribute, compressHTML, ambiguousContext));
 		content += ">";
 	}
 	if (LEADING_NEWLINE_TAGS.includes(tagName) && element.firstChild && element.firstChild.nodeType == Node_TEXT_NODE && element.firstChild.textContent.startsWith("\n")) {
 		content += "\n";
 	}
 	if (tagName == "TEMPLATE" && !element.childNodes.length) {
-		content += element.innerHTML;
+		if (element.content) {
+			Array.from(element.content.childNodes).forEach(childNode => content += serialize(childNode, false, undefined, ambiguousContext));
+		} else {
+			content += element.innerHTML;
+		}
 	} else {
-		Array.from(element.childNodes).forEach(childNode => content += serialize(childNode, compressHTML, omittedEndTagElements));
+		Array.from(element.childNodes).forEach(childNode => content += serialize(childNode, compressHTML, omittedEndTagElements, ambiguousContext));
 	}
 	const omittedEndTag = (omittedEndTagElements && omittedEndTagElements.has(element)) || compressHTML && OMITTED_END_TAGS.find(omittedEndTag => tagName == getTagName(omittedEndTag) && omittedEndTag.accept(element.nextSibling, element));
 	if (!omittedEndTag && !VOID_TAG_NAMES.includes(tagName)) {
@@ -152,13 +176,16 @@ function serializeElement(element, compressHTML, omittedEndTagElements) {
 	return content;
 }
 
-function serializeAttribute(attribute, compressHTML) {
+function serializeAttribute(attribute, compressHTML, ambiguousContext) {
 	const name = attribute.name;
 	let content = "";
 	if (!name.match(/["'>/=]/)) {
 		let value = attribute.value;
 		let simpleQuotesValue;
 		value = value.replace(/&/g, "&amp;").replace(/\u00a0/g, "&nbsp;").replace(/\r/g, "&#13;");
+		if (ambiguousContext) {
+			value = value.replace(/</g, "&lt;");
+		}
 		if (value.includes("\"")) {
 			if (value.includes("'") || !compressHTML) {
 				value = value.replace(/"/g, "&quot;");

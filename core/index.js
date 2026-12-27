@@ -25,6 +25,8 @@ import {
 	RESOURCE_URL_ATTRIBUTE_NAMES,
 	getEmbeddedResourceSelectors,
 	getScriptlessResourceContent,
+	removeScriptAttributes,
+	testEventAnimation,
 	getProcessorHelperClass,
 	cssTree
 } from "./processor-helper.js";
@@ -581,9 +583,8 @@ const PAGE_FILENAME_OPTION_TESTS = {
 	info: value => Boolean(value) && typeof value == "object" && !Array.isArray(value) && Object.values(value).every(testString)
 };
 const PAGE_FORMAT_OPTION_NAMES = ["compressContent", "selfExtractingArchive", "disableCompression", "extractDataFromPage"];
-const JAVASCRIPT_URI_PROTOCOL = "javascript:";
-const DISABLED_SCRIPT_URI = "javascript:void(0)";
-const SCRIPT_URI_ATTRIBUTE_NAMES = ["href", "src", "action", "formaction", "data"];
+const TEMPLATE_FRAMES_SELECTOR = "iframe, frame, object, embed";
+const FRAME_CONTENT_ATTRIBUTE_NAMES = ["src", "data"];
 const SVG_NAMESPACE_URI = "http://www.w3.org/2000/svg";
 const UTF8_CHARSET = "utf-8";
 const TAINTED_CANVAS_WARNING_MESSAGE = "SingleFile: canvas elements tainted by a cross-origin resource, dropped from the page:";
@@ -716,7 +717,6 @@ class Processor {
 		}
 		await this.processorHelper.resizeCanvasImages(this.doc, this.options.canvases, this.options);
 		this.workStyleElement = this.doc.createElement("style");
-		this.onEventAttributeNames = new Set(getOnEventAttributeNames(this.doc));
 	}
 
 	finalize() {
@@ -1373,18 +1373,28 @@ class Processor {
 	}
 
 	removeEmbedScripts() {
-		this.doc.querySelectorAll("*").forEach(element => {
-			Array.from(element.attributes).forEach(attribute => {
-				const localName = attribute.localName || attribute.name;
-				const attributeName = localName.toLowerCase();
-				if (this.onEventAttributeNames.has(attributeName)) {
-					element.removeAttributeNS(attribute.namespaceURI, localName);
-				} else if (SCRIPT_URI_ATTRIBUTE_NAMES.includes(attributeName) && isScriptURI(attribute.value)) {
-					element.setAttributeNS(attribute.namespaceURI, attribute.name, DISABLED_SCRIPT_URI);
+		const scriptElements = [];
+		getRoots(this.doc).forEach(root => {
+			root.querySelectorAll("*").forEach(element => {
+				if (testEventAnimation(element)) {
+					element.remove();
+				} else {
+					removeScriptAttributes(element);
+				}
+			});
+			if (root != this.doc) {
+				root.querySelectorAll("noscript").forEach(element => element.remove());
+				root.querySelectorAll(TEMPLATE_FRAMES_SELECTOR).forEach(element => {
+					element.removeAttribute("srcdoc");
+					FRAME_CONTENT_ATTRIBUTE_NAMES.filter(attributeName => isDataURL((element.getAttribute(attributeName) || "").trim().toLowerCase())).forEach(attributeName => element.removeAttribute(attributeName));
+				});
+			}
+			root.querySelectorAll("script:not([type=\"application/ld+json\"])").forEach(element => {
+				if (!element.matches(PAGE_OPTIONS_SELECTOR)) {
+					scriptElements.push(element);
 				}
 			});
 		});
-		const scriptElements = Array.from(this.doc.querySelectorAll("script:not([type=\"application/ld+json\"])")).filter(element => !element.matches(PAGE_OPTIONS_SELECTOR));
 		this.stats.set("discarded", "scripts", scriptElements.length);
 		this.stats.set("processed", "scripts", scriptElements.length);
 		scriptElements.forEach(element => removeElement(element));
@@ -2577,27 +2587,6 @@ function createPlaceholderElement(element) {
 	return placeholderElement;
 }
 
-function isScriptURI(value) {
-	try {
-		return new URL(value).protocol == JAVASCRIPT_URI_PROTOCOL;
-	} catch {
-		return false;
-	}
-}
-
-function getOnEventAttributeNames(doc) {
-	const elements = [doc.body || doc.createElement("div"), doc.createElementNS(SVG_NAMESPACE_URI, "animate")];
-	const attributeNames = [];
-	elements.forEach(element => {
-		for (const propertyName in element) {
-			if (propertyName.startsWith("on")) {
-				attributeNames.push(propertyName);
-			}
-		}
-	});
-	return attributeNames;
-}
-
 function isDataURL(url) {
 	return url && (url.startsWith(DATA_URI_PREFIX) || url.startsWith(BLOB_URI_PREFIX));
 }
@@ -2716,17 +2705,13 @@ function removeInsertedParagraphs(doc) {
 
 function getClosedParagraphs(doc, content) {
 	const parsedDoc = util.parseDocContent(content);
-	const roots = [];
-	addRoots(parsedDoc);
 	const trackIds = new Set();
-	roots.forEach(root => getInsertedParagraphs(root).forEach(trackId => trackIds.add(trackId)));
+	getRoots(parsedDoc).forEach(root => getInsertedParagraphs(root).forEach(trackId => trackIds.add(trackId)));
 	return new Set(Array.from(doc.querySelectorAll(`[${util.NESTING_TRACK_ID_ATTRIBUTE_NAME}]`)).filter(element =>
 		element.tagName == PARAGRAPH_TAG_NAME && trackIds.has(element.getAttribute(util.NESTING_TRACK_ID_ATTRIBUTE_NAME))));
 
-	function addRoots(root) {
-		roots.push(root);
-		root.querySelectorAll("template").forEach(templateElement => addRoots(templateElement.content));
-	}
+function getRoots(root) {
+	return [root, ...Array.from(root.querySelectorAll("template")).filter(templateElement => templateElement.content).flatMap(templateElement => getRoots(templateElement.content))];
 }
 
 function getInsertedParagraphs(doc) {
