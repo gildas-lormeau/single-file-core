@@ -1,6 +1,7 @@
 import { createProcessor, html } from "./common.js";
 
-const PAGE_URL = "https://example.com/page.html";
+// a page saved before is opened from the disk
+const PAGE_URL = "file:///home/user/page.html";
 const ORIGINAL_URL = "https://example.com/original.html";
 const SAVE_TIME = 946684800000;
 const OPTIONS_ELEMENT = /<script type="?application\/json"? data-single-file-options(?:="")?>(.*?)<\/script>/;

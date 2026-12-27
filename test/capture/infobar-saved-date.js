@@ -1,7 +1,8 @@
 import { capture, html } from "./common.js";
 import { extractInfobarData, refreshInfobarInfo } from "../../core/infobar.js";
 
-const PAGE_URL = "https://example.com/page.html";
+// a page saved before is opened from the disk
+const PAGE_URL = "file:///home/user/page.html";
 const PAGE = html("<h1>page</h1>");
 const FIRST_DATE = "Thu Mar 04 2021 05:06:08 GMT+0000 (Coordinated Universal Time)";
 const NO_INFO = "No info";

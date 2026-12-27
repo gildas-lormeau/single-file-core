@@ -584,6 +584,9 @@ const PAGE_FILENAME_OPTION_TESTS = {
 	title: testString,
 	info: value => Boolean(value) && typeof value == "object" && !Array.isArray(value) && Object.values(value).every(testString)
 };
+const PAGE_URI_PROTOCOLS = ["http:", "https:", "file:", "content:"];
+const REGEXP_LOCAL_PAGE_URL = /^(?:(?:file|content|(?:moz|chrome|safari-web)-extension):|https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?:[:/]|$))/i;
+const REGEXP_VIDEO_LINK_URL = /^(?:https?|file|data|blob):/i;
 const PAGE_FORMAT_OPTION_NAMES = ["compressContent", "selfExtractingArchive", "disableCompression", "extractDataFromPage"];
 const TEMPLATE_FRAMES_SELECTOR = "iframe, frame, object, embed";
 const FRAME_CONTENT_ATTRIBUTE_NAMES = ["src", "data"];
@@ -737,11 +740,14 @@ class Processor {
 				const info = this.doc.documentElement.firstChild.textContent.split("\n");
 				try {
 					const [, , url, saveDate] = info;
-					infobarURL = url.split("url: ")[1].trim();
-					if (saveDate.trimStart().startsWith("saved date: ")) {
-						infobarSaveDate = saveDate.split("saved date: ")[1].trim();
-					} else {
-						removeSavedDate = true;
+					const savedURL = url.split("url: ")[1].trim();
+					if (testLocalPage(this.options.url) && testURL(savedURL)) {
+						infobarURL = savedURL;
+						if (saveDate.trimStart().startsWith("saved date: ")) {
+							infobarSaveDate = saveDate.split("saved date: ")[1].trim();
+						} else {
+							removeSavedDate = true;
+						}
 					}
 					firstComment.remove();
 					// eslint-disable-next-line no-unused-vars
@@ -971,6 +977,9 @@ class Processor {
 	}
 
 	loadOptionsFromPage() {
+		if (!testLocalPage(this.options.url)) {
+			this.doc.querySelectorAll(PAGE_OPTIONS_SELECTOR).forEach(element => element.remove());
+		}
 		const optionsElement = this.doc.body.querySelector(PAGE_OPTIONS_SELECTOR);
 		if (optionsElement) {
 			const options = parsePageOptions(optionsElement);
@@ -1302,7 +1311,7 @@ class Processor {
 			if (attributeValue) {
 				const videoData = this.options.videos[Number(attributeValue)];
 				const src = (videoData && videoData.src) || videoElement.src;
-				if (src) {
+				if (src && REGEXP_VIDEO_LINK_URL.test(src)) {
 					const linkElement = this.doc.createElement("a");
 					const imgElement = this.doc.createElement("img");
 					const containerElement = videoElement.closest("a") ? this.doc.createElement("object") : linkElement;
@@ -1618,9 +1627,10 @@ class Processor {
 	}
 
 	saveScrollPosition() {
-		if (this.options.scrollPosition && this.options.scrolling == "no" && (this.options.scrollPosition.x || this.options.scrollPosition.y)) {
+		const { x, y } = this.options.scrollPosition || {};
+		if (this.options.scrolling == "no" && Number.isFinite(x) && Number.isFinite(y) && (x || y)) {
 			const scriptElement = this.doc.createElement("script");
-			scriptElement.textContent = "document.currentScript.remove();addEventListener(\"load\",()=>scrollTo(" + this.options.scrollPosition.x + "," + this.options.scrollPosition.y + "))";
+			scriptElement.textContent = "document.currentScript.remove();addEventListener(\"load\",()=>scrollTo(" + x + "," + y + "))";
 			this.doc.body.appendChild(scriptElement);
 		}
 	}
@@ -2476,7 +2486,7 @@ class Processor {
 			const archiveTimeElement = maffDoc.querySelector("RDF > Description > archivetime");
 			if (originalURLElement) {
 				const value = originalURLElement.getAttributeNS(NAMESPACE_RDF, "resource");
-				if (value) {
+				if (testURL(value)) {
 					this.options.saveUrl = value;
 				}
 			}
@@ -2711,6 +2721,7 @@ function getClosedParagraphs(doc, content) {
 	getRoots(parsedDoc).forEach(root => getInsertedParagraphs(root).forEach(trackId => trackIds.add(trackId)));
 	return new Set(Array.from(doc.querySelectorAll(`[${util.NESTING_TRACK_ID_ATTRIBUTE_NAME}]`)).filter(element =>
 		element.tagName == PARAGRAPH_TAG_NAME && trackIds.has(element.getAttribute(util.NESTING_TRACK_ID_ATTRIBUTE_NAME))));
+}
 
 function getRoots(root) {
 	return [root, ...Array.from(root.querySelectorAll("template")).filter(templateElement => templateElement.content).flatMap(templateElement => getRoots(templateElement.content))];
@@ -2787,11 +2798,20 @@ function testStrings(value) {
 
 function testURL(value) {
 	try {
-		return testString(value) && Boolean(new URL(value));
+		return testString(value) && PAGE_URI_PROTOCOLS.includes(new URL(value).protocol);
 		// eslint-disable-next-line no-unused-vars
 	} catch (error) {
 		return false;
 	}
+}
+
+function removeURLHash(url = "") {
+	const indexHash = url.indexOf("#");
+	return indexHash == -1 ? url : url.substring(0, indexHash);
+}
+
+function testLocalPage(url) {
+	return REGEXP_LOCAL_PAGE_URL.test(url);
 }
 
 function stringifyPageOptions(options) {
@@ -2805,15 +2825,6 @@ function parsePageOptions(optionsElement) {
 			return options;
 		}
 		// eslint-disable-next-line no-unused-vars
-function removeURLHash(url = "") {
-	const indexHash = url.indexOf("#");
-	return indexHash == -1 ? url : url.substring(0, indexHash);
-}
-
-function testLocalPage(url) {
-	return REGEXP_LOCAL_PAGE_URL.test(url);
-}
-
 	} catch (error) {
 		// ignored
 	}

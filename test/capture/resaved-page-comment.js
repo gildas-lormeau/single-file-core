@@ -1,7 +1,8 @@
 import { capture, html } from "./common.js";
 import { extractInfobarData } from "../../core/infobar.js";
 
-const PAGE_URL = "https://example.com/page.html";
+// a page saved before is opened from the disk
+const PAGE_URL = "file:///home/user/page.html";
 const PAGE = html("<h1>page</h1>");
 
 let failed = false;

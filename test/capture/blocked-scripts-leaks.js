@@ -13,6 +13,7 @@ import "./dom.js";
 import { capture, html } from "./common.js";
 
 const PAGE_URL = "https://example.com/page.html";
+const SAVED_PAGE_URL = "file:///home/user/page.html";
 const ICONS_URL = "https://example.com/icons.svg";
 const WHOLE_URL = "https://example.com/whole.svg";
 const SCRIPT_URL = "https://example.com/script.svg";
@@ -44,7 +45,7 @@ let failed = false;
 {
 	const page = html("<script data-single-file-options>leak(9)</script><script type=\"text/javascript\" data-single-file-options>leak(10)</script>" +
 		"<script type=\"application/json\" data-single-file-options>{\"title\":\"kept\"}</script><script type=\"application/ld+json\">{\"name\":\"kept\"}</script><p>text</p>");
-	const content = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, blockScripts: true });
+	const content = await capture({ [SAVED_PAGE_URL]: { body: page } }, { url: SAVED_PAGE_URL, content: page, blockScripts: true });
 	check("a script marked with the attribute of the filename data is emptied", content.includes("leak("), false);
 	check("the JSON element of the filename data is kept", content.includes("{\"title\":\"kept\"}"), true);
 	check("control: structured data is kept", content.includes("{\"name\":\"kept\"}"), true);
@@ -52,10 +53,10 @@ let failed = false;
 // The event handler attributes. No suite saw them removed before the test DOM listed the handler
 // properties as a browser does (see dom.js).
 {
-	const page = html("<p id=\"html\" onclick=\"leak(11)\" onmouseover=\"leak(12)\" once=\"kept\" data-onclick=\"kept\">text</p><svg><rect id=\"svg\" onclick=\"leak(13)\"/></svg>");
+	const page = html("<p id=\"html\" onclick=\"leak(11)\" onmouseover=\"leak(12)\" once data-onclick=\"kept\">text</p><svg><rect id=\"svg\" onclick=\"leak(13)\"/></svg>");
 	const blocked = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, blockScripts: true });
 	check("an event handler attribute is removed with the scripts", blocked.includes("leak("), false);
-	check("control: an attribute that only begins like one is kept", /once="?kept/.test(blocked) && /data-onclick="?kept/.test(blocked), true);
+	check("control: an attribute that only begins like one is kept", / once[ >]/.test(blocked) && /data-onclick="?kept/.test(blocked), true);
 	const kept = await capture({ [PAGE_URL]: { body: page } }, { url: PAGE_URL, content: page, blockScripts: false });
 	check("control: it is kept with the scripts", kept.includes("leak(11)") && kept.includes("leak(13)"), true);
 }

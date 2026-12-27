@@ -176,37 +176,28 @@ const NESTING_SHADOW_ROOT_TRACK_ID_PREFIX = "s";
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 const RAW_TEXT_TAG_NAMES = ["SCRIPT", "STYLE", "TEXTAREA", "TITLE", "XMP", "IFRAME", "NOEMBED", "NOFRAMES", "PLAINTEXT", "NOSCRIPT"];
 const COMMENT_NODE_FILTER = 128;
-const PROTECTED_OPTION_NAMES = [
-	"password",
-	"woleetKey",
-	"saveToGDrive",
-	"saveToDropbox",
-	"saveWithCompanion",
-	"forceWebAuthFlow",
-	"saveWithWebDAV",
-	"webDAVURL",
-	"webDAVUser",
-	"webDAVPassword",
-	"saveWithMCP",
-	"mcpServerUrl",
-	"mcpAuthToken",
-	"saveToGitHub",
-	"githubToken",
-	"githubUser",
-	"githubRepository",
-	"githubBranch",
-	"saveToRestFormApi",
-	"saveToRestFormApiUrl",
-	"saveToRestFormApiToken",
-	"saveToRestFormApiFileFieldName",
-	"saveToRestFormApiUrlFieldName",
-	"saveToS3",
-	"S3Domain",
-	"S3Region",
-	"S3Bucket",
-	"S3AccessKey",
-	"S3SecretKey"
+const USER_SCRIPT_FILENAME_OPTION_NAME = "filenameTemplate";
+const USER_SCRIPT_OPTION_NAMES = [
+	USER_SCRIPT_FILENAME_OPTION_NAME,
+	"removeHiddenElements",
+	"removeUnusedStyles",
+	"removeUnusedFonts",
+	"removeUnusedGlyphs",
+	"removeFrames",
+	"removeAlternativeFonts",
+	"removeAlternativeMedias",
+	"removeAlternativeImages",
+	"groupDuplicateImages",
+	"compressHTML",
+	"moveStylesInHead",
+	"loadDeferredContent",
+	"blockImages",
+	"blockFonts",
+	"blockAudios",
+	"blockVideos"
 ];
+const REGEXP_PAGE_FILENAME = /\.(?:x?html?|zip|pdf|png|\{filename-extension\})$/i;
+const FILENAME_EXTENSION_TEMPLATE = ".{filename-extension}";
 const DEPRECATED_OPTION_NAMES = {
 	loadDeferredImages: "loadDeferredContent",
 	loadDeferredImagesMaxIdleTime: "loadDeferredContentMaxIdleTime",
@@ -355,14 +346,8 @@ function initUserScriptHandler() {
 
 function onInitUserScript({ detail }) {
 	globalThis[WAIT_FOR_USERSCRIPT_PROPERTY_NAME] = async (eventPrefixName, options) => {
-		const userScriptOptions = Object.assign({}, options);
-		delete userScriptOptions.win;
-		delete userScriptOptions.doc;
-		delete userScriptOptions.onprogress;
-		delete userScriptOptions.frames;
-		delete userScriptOptions.taskId;
-		delete userScriptOptions._migratedTemplateFormat;
-		PROTECTED_OPTION_NAMES.forEach(name => delete userScriptOptions[name]);
+		const userScriptOptions = {};
+		USER_SCRIPT_OPTION_NAMES.filter(name => options && options[name] !== undefined).forEach(name => userScriptOptions[name] = options[name]);
 		let detailUserScript;
 		try {
 			detailUserScript = detail == "jsonDetail" ? JSON.stringify({ options: userScriptOptions }) : { options: userScriptOptions };
@@ -378,9 +363,8 @@ function onInitUserScript({ detail }) {
 			if (event.detail) {
 				try {
 					const detail = typeof event.detail == "string" ? JSON.parse(event.detail) : event.detail;
-					if (detail.options) {
-						PROTECTED_OPTION_NAMES.forEach(name => delete detail.options[name]);
-						Object.assign(options, detail.options);
+					if (detail.options && options) {
+						USER_SCRIPT_OPTION_NAMES.forEach(name => setUserScriptOption(options, name, detail.options[name]));
 					}
 					// eslint-disable-next-line no-unused-vars
 				} catch (error) {
@@ -396,6 +380,16 @@ function onInitUserScript({ detail }) {
 		}
 		removeEventListener(responseEventName, onResponse);
 	};
+}
+
+function setUserScriptOption(options, name, value) {
+	if (name == USER_SCRIPT_FILENAME_OPTION_NAME) {
+		if (typeof value == "string" && value != options[name]) {
+			options[name] = REGEXP_PAGE_FILENAME.test(value) ? value : value + FILENAME_EXTENSION_TEMPLATE;
+		}
+	} else if (typeof value == "boolean") {
+		options[name] = value;
+	}
 }
 
 function initDoc(doc) {
