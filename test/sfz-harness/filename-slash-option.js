@@ -58,6 +58,12 @@ check("\"/\" in the table: the folders of the template are kept", await format("
 check("\"/\" in the table: the character chosen by the user", await format(TEMPLATE, "AC/DC", WITH_SLASH_OTHER_CHARACTER), "AC-DC");
 check("\"/\" in the table without character: the replacement character", await format("folder/" + TEMPLATE, "AC/DC", WITH_SLASH_NO_CHARACTER), "folder/AC_DC");
 check("\"/\" in the table: a slash in a function argument", await format("%replace<{page-title}|x|y>.{filename-extension}", "x/y", WITH_SLASH), "y／y");
+check("\"/\" in the table: each slash of a title given to a function, as in the default template", await format("%if-empty<{page-title}|No title>.{filename-extension}", "a//b", WITH_SLASH), "a／／b");
+check("default table: slashes of a title given to a function", await format("%if-empty<{page-title}|No title>.{filename-extension}", "a//b", DEFAULT_TABLE), "a_b");
+check("\"/\" twice in the table: the folders of the template are kept", await format("folder/" + TEMPLATE, "AC/DC", {
+	filenameReplacedCharacters: ["/", "/"],
+	filenameReplacementCharacters: ["／", "-"]
+}), "folder/AC／DC");
 
 if (failed) {
 	Deno.exit(1);

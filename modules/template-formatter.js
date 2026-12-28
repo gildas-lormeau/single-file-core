@@ -80,6 +80,7 @@ const MAX_ESCAPES_LENGTH = 12;
 const ESCAPE_CHARACTER = "\\";
 const ARGUMENTS_START = "<";
 const ARGUMENTS_END = ">";
+const REGEXP_VALUE_SLASH = new RegExp(VALUE_SLASH, "g");
 const REGEXP_VALUE_SLASHES = new RegExp(VALUE_SLASH + "+", "g");
 
 let regExpEmojis;
@@ -402,6 +403,8 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 		};
 		functions["page-element-attribute"].dontReplaceSlash = Boolean(dontReplaceSlash);
 	}
+	const slashReplacement = getSlashReplacement(options);
+	const regExpValueSlashes = slashReplacement.oneForOne ? REGEXP_VALUE_SLASH : REGEXP_VALUE_SLASHES;
 	const value = await parse(template, {
 		async callFunction(name, [argument, optionalArguments], lengthData) {
 			const fn = Object.hasOwn(functions, name) && functions[name];
@@ -420,9 +423,9 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 					try {
 						const valueSlashFound = testValueSlash(argument) || optionalArguments.some(testValueSlash);
 						const dontReplaceSlash = !valueSlashFound && (fn.dontReplaceSlash === undefined ? true : fn.dontReplaceSlash);
-						argument = restoreValueSlashes(argument);
-						optionalArguments = optionalArguments.map(restoreValueSlashes);
-						return await getValue(() => fn(argument, ...optionalArguments), dontReplaceSlash, VALUE_SLASH, lengthData);
+						argument = restoreValueSlashes(argument, regExpValueSlashes);
+						optionalArguments = optionalArguments.map(argument => restoreValueSlashes(argument, regExpValueSlashes));
+						return await getValue(() => fn(argument, ...optionalArguments), dontReplaceSlash, { character: VALUE_SLASH, oneForOne: slashReplacement.oneForOne }, lengthData);
 						// eslint-disable-next-line no-unused-vars
 					} catch (error) {
 						return "";
@@ -438,14 +441,13 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			const variable = Object.hasOwn(variables, name) && variables[name];
 			if (variable) {
 				const dontReplaceVariableSlash = variable.dontReplaceSlash === undefined ? Boolean(dontReplaceSlash) : variable.dontReplaceSlash;
-				return getValue(variable.getter, dontReplaceVariableSlash, getSlashReplacement(options), lengthData);
+				return getValue(variable.getter, dontReplaceVariableSlash, slashReplacement.oneForOne ? { character: VALUE_SLASH, oneForOne: true } : slashReplacement, lengthData);
 			} else {
 				return "";
 			}
 		}
 	});
-	const slashReplacement = getSlashReplacement(options);
-	return typeof value == "string" ? value.replace(slashReplacement.oneForOne ? new RegExp(VALUE_SLASH, "g") : REGEXP_VALUE_SLASHES, slashReplacement.character) : value;
+	return typeof value == "string" ? value.replace(regExpValueSlashes, slashReplacement.character) : value;
 
 	function addDateVariables(date, prefix = "") {
 		variables[prefix + "datetime-iso"] = { getter: () => date.toISOString() };
@@ -495,8 +497,8 @@ function testValueSlash(value) {
 	return typeof value == "string" && value.includes(VALUE_SLASH);
 }
 
-function restoreValueSlashes(value) {
-	return typeof value == "string" ? value.replace(REGEXP_VALUE_SLASHES, "/") : value;
+function restoreValueSlashes(value, regExpValueSlashes) {
+	return typeof value == "string" ? value.replace(regExpValueSlashes, "/") : value;
 }
 
 function replaceAll(string, search, replacement) {
@@ -532,27 +534,20 @@ function getSlashReplacement(options) {
 	}
 }
 
-function getFolderSafeReplacements(options) {
-	const replacedCharacters = options.filenameReplacedCharacters;
-	const replacementCharacters = options.filenameReplacementCharacters;
-	const index = replacedCharacters ? replacedCharacters.indexOf("/") : -1;
-	if (index == -1) {
-		return { replacedCharacters, replacementCharacters };
-	} else {
-		return {
-			replacedCharacters: replacedCharacters.filter((_, characterIndex) => characterIndex != index),
-			replacementCharacters: replacementCharacters ? replacementCharacters.filter((_, characterIndex) => characterIndex != index) : replacementCharacters
-		};
-	}
+function getFolderSafeReplacements({ filenameReplacedCharacters, filenameReplacementCharacters }) {
+	const testCharacter = (_, index) => filenameReplacedCharacters[index] != "/";
+	return {
+		replacedCharacters: filenameReplacedCharacters && filenameReplacedCharacters.filter(testCharacter),
+		replacementCharacters: filenameReplacedCharacters && filenameReplacementCharacters ? filenameReplacementCharacters.filter(testCharacter) : filenameReplacementCharacters
+	};
 }
 
-async function getValue(valueGetter, dontReplaceSlash, replacement, lengthData) {
+async function getValue(valueGetter, dontReplaceSlash, { character, oneForOne }, lengthData) {
 	const { maxLength, maxCharLength } = extractMaxLength(lengthData);
 	let value = await valueGetter();
 	value = value === undefined || value === null ? "" : String(value);
 	if (!dontReplaceSlash) {
-		const replacementCharacter = typeof replacement == "string" ? replacement : replacement.oneForOne ? VALUE_SLASH : replacement.character;
-		value = value.replace(typeof replacement == "string" || !replacement.oneForOne ? /\/+/g : /\//g, replacementCharacter);
+		value = value.replace(oneForOne ? /\//g : /\/+/g, character);
 	}
 	if (maxLength) {
 		value = await truncateText(value, maxLength);
