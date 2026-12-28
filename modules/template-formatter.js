@@ -97,8 +97,9 @@ async function formatFilename(content, doc, options) {
 			return prefix + "_" + (EMOJI_NAMES[emoji.replace(REGEXP_EMOJI_MODIFIERS, "")] || EMOJI_NAMES[emoji]) + "_" + (testWordCharacter(string[previousMatchEnd]) ? " " : "");
 		});
 	}
-	const { filenameReplacementCharacter, filenameReplacedCharacters, filenameReplacementCharacters } = options;
-	filename = getValidFilename(filename, filenameReplacedCharacters, filenameReplacementCharacter, filenameReplacementCharacters);
+	const { filenameReplacementCharacter } = options;
+	const { replacedCharacters, replacementCharacters } = getFolderSafeReplacements(options);
+	filename = getValidFilename(filename, replacedCharacters, filenameReplacementCharacter, replacementCharacters);
 	filename = filename.replace(/\s/g, " ");
 	if (!options.backgroundSave) {
 		filename = filename.replace(/\//g, filenameReplacementCharacter);
@@ -437,13 +438,14 @@ async function evalTemplate(template = "", options, content, doc, context = {}) 
 			const variable = Object.hasOwn(variables, name) && variables[name];
 			if (variable) {
 				const dontReplaceVariableSlash = variable.dontReplaceSlash === undefined ? Boolean(dontReplaceSlash) : variable.dontReplaceSlash;
-				return getValue(variable.getter, dontReplaceVariableSlash, options.filenameReplacementCharacter, lengthData);
+				return getValue(variable.getter, dontReplaceVariableSlash, getSlashReplacement(options), lengthData);
 			} else {
 				return "";
 			}
 		}
 	});
-	return typeof value == "string" ? value.replace(REGEXP_VALUE_SLASHES, options.filenameReplacementCharacter) : value;
+	const slashReplacement = getSlashReplacement(options);
+	return typeof value == "string" ? value.replace(slashReplacement.oneForOne ? new RegExp(VALUE_SLASH, "g") : REGEXP_VALUE_SLASHES, slashReplacement.character) : value;
 
 	function addDateVariables(date, prefix = "") {
 		variables[prefix + "datetime-iso"] = { getter: () => date.toISOString() };
@@ -519,12 +521,38 @@ function testWordCharacter(character) {
 	return character !== undefined && !/[\s./]/.test(character);
 }
 
-async function getValue(valueGetter, dontReplaceSlash, replacementCharacter, lengthData) {
+function getSlashReplacement(options) {
+	const replacedCharacters = options.filenameReplacedCharacters || [];
+	const replacementCharacters = options.filenameReplacementCharacters || [];
+	const index = replacedCharacters.indexOf("/");
+	if (index != -1 && replacementCharacters[index] && replacementCharacters[index] != "/") {
+		return { character: replacementCharacters[index], oneForOne: true };
+	} else {
+		return { character: options.filenameReplacementCharacter, oneForOne: false };
+	}
+}
+
+function getFolderSafeReplacements(options) {
+	const replacedCharacters = options.filenameReplacedCharacters;
+	const replacementCharacters = options.filenameReplacementCharacters;
+	const index = replacedCharacters ? replacedCharacters.indexOf("/") : -1;
+	if (index == -1) {
+		return { replacedCharacters, replacementCharacters };
+	} else {
+		return {
+			replacedCharacters: replacedCharacters.filter((_, characterIndex) => characterIndex != index),
+			replacementCharacters: replacementCharacters ? replacementCharacters.filter((_, characterIndex) => characterIndex != index) : replacementCharacters
+		};
+	}
+}
+
+async function getValue(valueGetter, dontReplaceSlash, replacement, lengthData) {
 	const { maxLength, maxCharLength } = extractMaxLength(lengthData);
 	let value = await valueGetter();
 	value = value === undefined || value === null ? "" : String(value);
 	if (!dontReplaceSlash) {
-		value = value.replace(/\/+/g, replacementCharacter);
+		const replacementCharacter = typeof replacement == "string" ? replacement : replacement.oneForOne ? VALUE_SLASH : replacement.character;
+		value = value.replace(typeof replacement == "string" || !replacement.oneForOne ? /\/+/g : /\//g, replacementCharacter);
 	}
 	if (maxLength) {
 		value = await truncateText(value, maxLength);
