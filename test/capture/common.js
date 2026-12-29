@@ -106,8 +106,14 @@ function fetchResource(url, fetchOptions) {
 	if (resource.onRequest) {
 		resource.onRequest(fetchOptions);
 	}
+	// `hang` never answers, and `hangBody` answers and then stops in the middle of the body: the two
+	// ways a server leaves a capture waiting.
+	if (resource.hang) {
+		return new Promise(() => { });
+	}
 	const contentType = resource.contentType || "text/html";
-	const response = new Response(resource.body, {
+	const body = resource.hangBody ? new globalThis.ReadableStream({ start: controller => controller.enqueue(new globalThis.TextEncoder().encode(resource.body)) }) : resource.body;
+	const response = new Response(body, {
 		status: resource.status || 200,
 		headers: { "content-type": contentType, ...resource.headers }
 	});

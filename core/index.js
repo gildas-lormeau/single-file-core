@@ -79,6 +79,15 @@ class SingleFileClass {
 			this.runner.cancel();
 		}
 	}
+	getPendingResourcesCount() {
+		return util.getPendingDownloadsCount();
+	}
+	skipPendingResources() {
+		if (this.runner) {
+			this.runner.skipPendingResources();
+		}
+		util.skipPendingDownloads();
+	}
 	getPageData() {
 		return this.runner.getPageData();
 	}
@@ -296,6 +305,17 @@ class Runner {
 		}
 	}
 
+	skipPendingResources() {
+		this.batchRequest.skipPendingRequests();
+		if (this.root && this.options.frames) {
+			this.options.frames.forEach(({ runner }) => {
+				if (runner) {
+					runner.skipPendingResources();
+				}
+			});
+		}
+	}
+
 	async run() {
 		if (this.root) {
 			this.processor.initialize(this.batchRequest);
@@ -425,6 +445,7 @@ class BatchRequest {
 	constructor() {
 		this.requests = new Map();
 		this.duplicates = new Map();
+		this.skippedRequests = new Set();
 	}
 
 	addURL(resourceURL, { asBinary, expectedType, groupDuplicates, baseURI, blockMixedContent, contentType, referrerPolicy, stylesheetURL, stylesheetReferrerPolicy, charset } = {}) {
@@ -507,6 +528,7 @@ class BatchRequest {
 					blockMixedContent,
 					acceptHeaders: options.acceptHeaders,
 					networkTimeout: options.networkTimeout,
+					skipped: this.skippedRequests.has(requestKey),
 					manifestEntries: options.manifestEntries
 				});
 			} finally {
@@ -530,7 +552,14 @@ class BatchRequest {
 			resourceRequests.forEach(resourceRequest => resourceRequest.reject(error));
 		}
 		this.requests.delete(requestKey);
+		this.skippedRequests.delete(requestKey);
 		await this.onloadListener({ url: resourceURL });
+	}
+
+	skipPendingRequests() {
+		if (this.running) {
+			this.requests.forEach((resourceRequests, requestKey) => this.skippedRequests.add(requestKey));
+		}
 	}
 
 	cancel() {

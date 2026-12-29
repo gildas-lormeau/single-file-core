@@ -94,6 +94,7 @@ const MANIFEST_FETCHED_BY_FRAME = "frame";
 const MANIFEST_HEADER_NAMES = ["date", "last-modified", "etag", "content-length", "content-encoding", "cache-control", "age", "expires", "server"];
 const REFUSED_STATUSES = [401, 403, 404];
 const MIN_SERVER_ERROR_STATUS = 500;
+const SKIPPED_DOWNLOAD_ERROR = "download skipped";
 
 const URL = globalThis.URL;
 const DOMParser = globalThis.DOMParser;
@@ -110,6 +111,7 @@ function getInstance(utilOptions) {
 	utilOptions = utilOptions || {};
 	utilOptions.fetch = utilOptions.fetch || ((url, options) => globalThis.fetch(url, { ...options, cache: options.cache || "force-cache", referrerPolicy: "strict-origin-when-cross-origin" }));
 	utilOptions.frameFetch = utilOptions.frameFetch || utilOptions.fetch;
+	const pendingDownloads = new Set();
 	return {
 		getDoctypeString,
 		brotli: utilOptions.brotli,
@@ -127,6 +129,8 @@ function getInstance(utilOptions) {
 			return CONTENT_TYPE_EXTENSIONS[contentType] || "";
 		},
 		getContent,
+		getPendingDownloadsCount,
+		skipPendingDownloads,
 		parseURL(resourceURL, baseURI) {
 			if (baseURI === undefined) {
 				return new URL(resourceURL);
@@ -282,6 +286,14 @@ function getInstance(utilOptions) {
 		getPosterDataURI: helper.getPosterDataURI
 	};
 
+	function getPendingDownloadsCount() {
+		return pendingDownloads.size;
+	}
+
+	function skipPendingDownloads() {
+		pendingDownloads.forEach(interruptDownload => interruptDownload(SKIPPED_DOWNLOAD_ERROR));
+	}
+
 	async function getContent(resourceURL, options) {
 		const entry = options.manifestEntries && !resourceURL.startsWith(DATA_URI_PREFIX) ? { url: resourceURL, role: options.expectedType || EXPECTED_TYPE_DOCUMENT, outcome: MANIFEST_OUTCOME_FAILED } : undefined;
 		const content = await fetchContent(resourceURL, options, entry);
@@ -293,7 +305,7 @@ function getInstance(utilOptions) {
 	}
 
 	async function fetchContent(resourceURL, options, entry) {
-		let response, startTime, networkTimeoutId, networkTimeoutPromise, resolveNetworkTimeoutPromise;
+		let response, startTime, networkTimeoutId, interruptDownload;
 		const fetchResource = utilOptions.fetch;
 		const fetchFrameResource = utilOptions.frameFetch;
 		if (DEBUG) {
@@ -308,21 +320,21 @@ function getInstance(utilOptions) {
 			setManifestOutcome(entry, MANIFEST_OUTCOME_BLOCKED);
 			return getFetchResponse(resourceURL, options);
 		}
-		if (options.networkTimeout) {
-			networkTimeoutPromise = new Promise((resolve, reject) => {
-				resolveNetworkTimeoutPromise = resolve;
-				networkTimeoutId = globalThis.setTimeout(() => reject(new Error("network timeout")), options.networkTimeout);
-			});
-		} else {
-			networkTimeoutPromise = new Promise(resolve => {
-				resolveNetworkTimeoutPromise = resolve;
-			});
+		if (options.skipped) {
+			setManifestError(entry, new Error(SKIPPED_DOWNLOAD_ERROR));
+			return getFailedFetchResponse(resourceURL, options);
 		}
+		const interruptionPromise = new Promise((resolve, reject) => interruptDownload = message => reject(new Error(message)));
+		interruptionPromise.catch(() => { });
+		if (options.networkTimeout) {
+			networkTimeoutId = globalThis.setTimeout(() => interruptDownload("network timeout"), options.networkTimeout);
+		}
+		pendingDownloads.add(interruptDownload);
 		const fetchWithRetry = async (fetchFunction, fetchOptions) => {
-			let response = await Promise.race([fetchFunction(resourceURL, fetchOptions), networkTimeoutPromise]);
+			let response = await Promise.race([fetchFunction(resourceURL, fetchOptions), interruptionPromise]);
 			if (response.status >= MIN_SERVER_ERROR_STATUS) {
 				try {
-					response = await Promise.race([fetchFunction(resourceURL, { ...fetchOptions, cache: "reload" }), networkTimeoutPromise]);
+					response = await Promise.race([fetchFunction(resourceURL, { ...fetchOptions, cache: "reload" }), interruptionPromise]);
 					// eslint-disable-next-line no-unused-vars
 				} catch (error) {
 					// the stored error stands when the network cannot do better
@@ -359,20 +371,22 @@ function getInstance(utilOptions) {
 				}
 			}
 		} catch (error) {
+			pendingDownloads.delete(interruptDownload);
 			setManifestError(entry, error);
 			return getFailedFetchResponse(resourceURL, options);
 		} finally {
-			resolveNetworkTimeoutPromise();
 			if (options.networkTimeout) {
 				globalThis.clearTimeout(networkTimeoutId);
 			}
 		}
 		let buffer;
 		try {
-			buffer = await response.arrayBuffer();
+			buffer = await Promise.race([response.arrayBuffer(), interruptionPromise]);
 		} catch (error) {
 			setManifestError(entry, error);
 			return options.inline ? { data: options.asBinary ? helper.EMPTY_RESOURCE : "", resourceURL } : { resourceURL };
+		} finally {
+			pendingDownloads.delete(interruptDownload);
 		}
 		await setManifestContent(entry, buffer);
 		resourceURL = response.url || resourceURL;
