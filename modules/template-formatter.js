@@ -98,9 +98,8 @@ async function formatFilename(content, doc, options) {
 			return prefix + "_" + (EMOJI_NAMES[emoji.replace(REGEXP_EMOJI_MODIFIERS, "")] || EMOJI_NAMES[emoji]) + "_" + (testWordCharacter(string[previousMatchEnd]) ? " " : "");
 		});
 	}
-	const { filenameReplacementCharacter } = options;
-	const { replacedCharacters, replacementCharacters } = getFolderSafeReplacements(options);
-	filename = getValidFilename(filename, replacedCharacters, filenameReplacementCharacter, replacementCharacters);
+	const { filenameReplacementCharacter, filenameReplacedCharacters, filenameReplacementCharacters } = options;
+	filename = getValidFilename(filename, filenameReplacedCharacters, filenameReplacementCharacter, filenameReplacementCharacters);
 	filename = filename.replace(/\s/g, " ");
 	if (!options.backgroundSave) {
 		filename = filename.replace(/\//g, filenameReplacementCharacter);
@@ -532,14 +531,6 @@ function getSlashReplacement(options) {
 	} else {
 		return { character: options.filenameReplacementCharacter, oneForOne: false };
 	}
-}
-
-function getFolderSafeReplacements({ filenameReplacedCharacters, filenameReplacementCharacters }) {
-	const testCharacter = (_, index) => filenameReplacedCharacters[index] != "/";
-	return {
-		replacedCharacters: filenameReplacedCharacters && filenameReplacedCharacters.filter(testCharacter),
-		replacementCharacters: filenameReplacedCharacters && filenameReplacementCharacters ? filenameReplacementCharacters.filter(testCharacter) : filenameReplacementCharacters
-	};
 }
 
 async function getValue(valueGetter, dontReplaceSlash, { character, oneForOne }, lengthData) {
