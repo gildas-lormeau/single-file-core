@@ -66,6 +66,8 @@ const OMITTED_END_TAGS = [
 ];
 const LEADING_NEWLINE_TAGS = ["PRE", "TEXTAREA", "LISTING"];
 const TEXT_NODE_TAGS = ["STYLE", "SCRIPT", "XMP", "IFRAME", "NOEMBED", "NOFRAMES", "PLAINTEXT", "NOSCRIPT"];
+const ESCAPED_TEXT_NODE_TAGS = ["STYLE", "SCRIPT"];
+const REGEXPS_END_TAG_OPEN = new Map(TEXT_NODE_TAGS.map(tagName => [tagName, new RegExp("</(?=" + tagName + ")", "gi")]));
 
 export {
 	process
@@ -111,13 +113,7 @@ function serializeTextNode(textNode, ambiguousContext) {
 	}
 	if (TEXT_NODE_TAGS.includes(parentTagName) && parentNode.namespaceURI == HTML_NAMESPACE_URI) {
 		const content = ambiguousContext ? neutralizeTags(textNode.textContent, parentNode, parentTagName) : textNode.textContent;
-		if (parentTagName == "SCRIPT" && (!parentNode.type || parentNode.type == "text/javascript")) {
-			return content.replace(/<\/(script)/gi, "<\\/$1");
-		}
-		if (parentTagName == "STYLE") {
-			return content.replace(/<\/(style)/gi, "<\\/$1");
-		}
-		return content;
+		return content.replace(REGEXPS_END_TAG_OPEN.get(parentTagName), ESCAPED_TEXT_NODE_TAGS.includes(parentTagName) ? "<\\/" : "< /");
 	} else {
 		return textNode.textContent.replace(/&/g, "&amp;").replace(/\u00a0/g, "&nbsp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 	}

@@ -78,6 +78,7 @@ const LINK_STYLESHEET_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "link-styl
 const DISABLED_STYLESHEET_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "disabled-stylesheet";
 const STYLESHEET_TAG_NAMES = ["STYLE", "LINK"];
 const DISABLED_NOSCRIPT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "disabled-noscript";
+const NOSCRIPT_TAG_NAME = "noscript";
 const SELECTED_CONTENT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "selected-content";
 const SELECTED_TEXT_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "selected-text";
 const FLEX_GAP_ATTRIBUTE_NAME = "data-" + SINGLE_FILE_PREFIX + "flex-gap";
@@ -1454,7 +1455,9 @@ function postProcessDoc(doc, markedElements, invalidElements) {
 	removeNestingMarkers(doc);
 	doc.querySelectorAll("style[" + CUSTOM_STYLESHEET_ATTRIBUTE_NAME + "]").forEach(element => element.remove());
 	doc.querySelectorAll("[" + DISABLED_NOSCRIPT_ATTRIBUTE_NAME + "]").forEach(element => {
-		element.textContent = element.getAttribute(DISABLED_NOSCRIPT_ATTRIBUTE_NAME);
+		if (element.localName == NOSCRIPT_TAG_NAME) {
+			element.textContent = element.getAttribute(DISABLED_NOSCRIPT_ATTRIBUTE_NAME);
+		}
 		element.removeAttribute(DISABLED_NOSCRIPT_ATTRIBUTE_NAME);
 	});
 	doc.querySelectorAll("meta[disabled-http-equiv]").forEach(element => {
