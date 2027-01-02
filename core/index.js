@@ -600,6 +600,7 @@ const DISABLED_TITLED_STYLESHEET_SELECTOR = "link[rel*=stylesheet][title][disabl
 const STYLESHEET_STATE_ATTRIBUTE_NAMES = ["media", "title"];
 const DEFAULT_STYLE_PRAGMA = "default-style";
 const REGEXP_ALTERNATE_REL = /(^|\s)alternate(\s|$)/i;
+const REGEXP_SCRIPT_MIME_TYPE = /^(?:(?:application|text)\/(?:x-)?(?:java|ecma)script|text\/(?:javascript1\.[0-5]|jscript|livescript))$/;
 const PAGE_OPTIONS_SELECTOR = "script[type=\"application/json\"][" + SCRIPT_OPTIONS + "]";
 const JSON_ESCAPED_CHARACTER = /</g;
 const JSON_CHARACTER_ESCAPE = "\\u003c";
@@ -1433,9 +1434,10 @@ class Processor {
 				});
 			}
 			root.querySelectorAll("script:not([type=\"application/ld+json\"])").forEach(element => {
-				if (!element.matches(PAGE_OPTIONS_SELECTOR)) {
+				if (!element.matches(PAGE_OPTIONS_SELECTOR) && !testDisplayedDataBlock(element)) {
 					scriptElements.push(element);
 				}
+				element.removeAttribute(util.DISPLAYED_SCRIPT_ATTRIBUTE_NAME);
 			});
 		});
 		this.stats.set("discarded", "scripts", scriptElements.length);
@@ -2614,6 +2616,14 @@ function cleanHiddenContent(element) {
 	if (!element.classList.length) {
 		element.removeAttribute("class");
 	}
+}
+
+function testDisplayedDataBlock(element) {
+	if (element.hasAttribute(util.DISPLAYED_SCRIPT_ATTRIBUTE_NAME)) {
+		const type = (element.getAttribute("type") || "").split(";")[0].trim().toLowerCase();
+		return type.includes("/") && !REGEXP_SCRIPT_MIME_TYPE.test(type);
+	}
+	return false;
 }
 
 function removeElement(element) {
